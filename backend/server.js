@@ -4,6 +4,8 @@ require("dotenv").config();
 
 const db = require("./config/db");
 
+const disasterRoutes = require("./routes/disasterRoutes");
+
 const app = express();
 
 app.use(cors({
@@ -46,6 +48,7 @@ const PORT = process.env.PORT || 5000;
 const authRoutes = require("./routes/authRoutes");
 
 app.use("/api/auth", authRoutes);
+app.use("/api/disasters", disasterRoutes);
 
 app.listen(PORT, () => {
     console.log(`DMEAS server running on port ${PORT}`);
