@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS disaster_reports (
     ) DEFAULT 'pending',
     verified_by INT DEFAULT NULL,
     verified_at DATETIME DEFAULT NULL,
+    verification_remarks TEXT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         ON UPDATE CURRENT_TIMESTAMP,
@@ -63,4 +64,21 @@ CREATE TABLE IF NOT EXISTS disaster_reports (
     FOREIGN KEY (user_id) REFERENCES users(user_id),
     FOREIGN KEY (category_id) REFERENCES disaster_categories(category_id),
     FOREIGN KEY (verified_by) REFERENCES users(user_id)
+);
+
+-- Disaster Verification History Table
+
+CREATE TABLE IF NOT EXISTS disaster_verification_history (
+    verification_id INT AUTO_INCREMENT PRIMARY KEY,
+    report_id INT NOT NULL,
+    reviewed_by INT NOT NULL,
+    decision ENUM('verified', 'rejected') NOT NULL,
+    remarks TEXT NOT NULL,
+    reviewed_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (report_id)
+        REFERENCES disaster_reports(report_id),
+
+    FOREIGN KEY (reviewed_by)
+        REFERENCES users(user_id)
 );

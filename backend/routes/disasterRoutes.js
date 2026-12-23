@@ -8,6 +8,10 @@ const {
     getDisasterMedia
 } = require("../controllers/disasterController");
 
+const {
+    reviewDisasterReport
+} = require("../controllers/verificationController");
+
 const authenticateToken = require("../middleware/authMiddleware");
 const authorizeRoles = require("../middleware/roleMiddleware");
 const upload = require("../middleware/uploadMiddleware");
@@ -67,6 +71,14 @@ router.get(
     authenticateToken,
     authorizeRoles("civilian", "authority", "admin"),
     getDisasterMedia
+);
+
+// Verify or reject disaster reports
+router.patch(
+    "/:report_id/review",
+    authenticateToken,
+    authorizeRoles("authority"),
+    reviewDisasterReport
 );
 
 module.exports = router;
