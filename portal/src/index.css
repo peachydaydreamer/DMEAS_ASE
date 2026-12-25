@@ -108,9 +108,4 @@
 
 /* Easier reading and tapping for older users */
 html { font-size: 112.5%; }
-button, input, select { min-height: 48px; }
-
-/* Easier reading and tapping for older users */
-html { font-size: 112.5%; }
-body { padding-bottom: 5.5rem; }
 button, input:not([type='checkbox']), select { min-height: 48px; }

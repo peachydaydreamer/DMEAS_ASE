@@ -1,9 +1,18 @@
-import { useEffect } from 'react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { ArrowLeft, ChevronRight, Paperclip } from 'lucide-react'
 import { Picker } from './Geo'
 import { Badge, Empty, Select, Timeline } from './ui'
-import { attachment, change, submitReport, readable, when, values, activeAssignment } from './api'
+import {
+  RECOMMENDED_TEAMS,
+  attachment,
+  change,
+  submitReport,
+  readable,
+  when,
+  values,
+  activeAssignment,
+} from './api'
+import { AssignmentControls } from './Responder'
 
 const categories = [
   'Flood',
@@ -24,7 +33,6 @@ const transitions = {
   area_evacuated: ['under_control'],
   under_control: ['resolved'],
 }
-const progress = { dispatched: 'en_route', en_route: 'on_scene', on_scene: 'completed' }
 
 export function NewReport({ data, run, go, busy }) {
   const [point, pick] = useState(null)
@@ -247,16 +255,25 @@ function Media({ file }) {
   )
 }
 export function Incident({ data, id, go, run, busy }) {
-  const [point, pick] = useState(null)
   const i = data.reports.find((r) => r.id === id)
   if (!i) return <Empty>Report unavailable.</Empty>
   const can = data.me.role === 'authority'
-  const a = data.assignments.find((x) => x.incident === id && activeAssignment(x))
+  const isResponder = data.me.role === 'responder'
+  const incidentAssignments = data.assignments.filter((x) => x.incident === id)
+  const activeList = incidentAssignments.filter(activeAssignment)
+  const finishedList = incidentAssignments.filter((x) => !activeAssignment(x))
+  const myActive = isResponder ? activeList.find((x) => x.team === data.me.team) : null
+  const recommended = RECOMMENDED_TEAMS[i.category] || []
   const teams = data.teams.filter(
-    (t) => t.enabled && !data.assignments.some((x) => x.team === t.id && activeAssignment(x)),
+    (t) =>
+      t.enabled &&
+      (t.availability || 'available') === 'available' &&
+      !data.assignments.some((x) => x.team === t.id && activeAssignment(x)),
   )
   teams.sort(
-    (x, y) => Number(y.department === i.department) - Number(x.department === i.department),
+    (x, y) =>
+      Number(recommended.includes(y.department) || y.department === i.department) -
+      Number(recommended.includes(x.department) || x.department === i.department),
   )
   const notices = data.alerts.filter((x) => x.incident === id && x.active)
   const messages = data.messages.filter((x) => x.incident === id)
@@ -275,12 +292,16 @@ export function Incident({ data, id, go, run, busy }) {
     }
   }
   const next = transitions[i.stage]
+  const canChat = (can || isResponder) && (next || messages.length > 0)
   return (
     <div className="stack">
-      <button onClick={() => go('reports')} className="line link justify-self-start">
+      <button
+        onClick={() => go(isResponder ? 'assignments' : 'reports')}
+        className="line link justify-self-start"
+      >
         <ArrowLeft size={16} />
-        All reports
-      </button>
+        {isResponder ? 'My assignments' : 'All reports'}
+      </button>  
       <div className="grid xl:grid-cols-2 gap-5 items-start">
         <div className="stack">
           <section className="panel pad stack break-words">
@@ -341,74 +362,78 @@ export function Incident({ data, id, go, run, busy }) {
               </button>
             </form>
           )}
+
+          {isResponder && myActive && next && (
+            <section className="stack panel pad border-2 border-sea">
+              <div className="line justify-between">
+                <h2>Your team response</h2>
+                <Badge value={myActive.status} />
+              </div>
+              <p className="quiet">
+                {data.teams.find((t) => t.id === myActive.team)?.name} · Assigned{' '}
+                {when(myActive.created)}
+              </p>
+              <AssignmentControls assignment={myActive} incidentId={id} run={run} busy={busy} />
+            </section>
+          )}
+
           {can && next && (
             <>
               <section className="stack panel pad">
-                <h2>Team response</h2>
-                {a ? (
-                  <>
-                    <p className="line">
-                      {data.teams.find((t) => t.id === a.team)?.name}
-                      <Badge value={a.status} />
-                    </p>
-                    <div className="line">
-                      {[progress[a.status], 'cancelled'].map((s) => (
-                        <button
-                          key={s}
-                          className={s === 'cancelled' ? 'soft' : 'action'}
-                          disabled={busy}
-                          onClick={() =>
-                            run(
-                              () => change('progress', { id, assignment: a.id, stage: s }),
-                              'Assignment updated',
-                            )
-                          }
-                        >
-                          {s === 'cancelled' ? 'Cancel dispatch' : readable(s)}
-                        </button>
-                      ))}
+                <h2>Team response ({activeList.length} active)</h2>
+                {activeList.map((a) => {
+                  const team = data.teams.find((t) => t.id === a.team)
+                  return (
+                    <div key={a.id} className="stack gap-3 rounded-xl border border-edge p-3">
+                      <div className="line justify-between">
+                        <div>
+                          <b>{team?.name || 'Response team'}</b>
+                          {team?.department && <p className="quiet">{team.department}</p>}
+                        </div>
+                        <Badge value={a.status} />
+                      </div>
+                      <AssignmentControls
+                        assignment={a}
+                        incidentId={id}
+                        canCancel
+                        run={run}
+                        busy={busy}
+                      />
                     </div>
-                    <details>
-                      <summary className="link">Update team position</summary>
-                      <form
-                        className="mt-3 stack"
-                        onSubmit={send('position', { assignment: a.id, ...point }, () =>
-                          pick(null),
-                        )}
-                      >
-                        <Picker point={point} onChange={pick} />
-                        <button className="action" disabled={!point || busy}>
-                          Save team position
-                        </button>
-                      </form>
-                    </details>
-                  </>
-                ) : teams.length ? (
-                  <form className="stack" onSubmit={send('assign')}>
+                    )
+                })}
+
+                {teams.length ? (
+                  <form className="stack pt-2 border-t border-edge" onSubmit={send('assign')}>
                     <label>
-                      Available teams
+                      {activeList.length ? 'Assign an additional team' : 'Available teams'}
                       <select name="team" required defaultValue="">
                         <option disabled value="">
                           Select team
                         </option>
-                        {teams.map((t) => (
-                          <option key={t.id} value={t.id}>
-                            {t.name} · {t.department}
-                            {t.department === i.department ? ' (matching department)' : ''}
-                          </option>
-                        ))}
+                        {teams.map((t) => {
+                          const match =
+                            recommended.includes(t.department) || t.department === i.department
+                          return (
+                            <option key={t.id} value={t.id}>
+                              {t.name} · {t.department}
+                              {match ? ' (recommended)' : ''}
+                            </option>
+                          )
+                        })}
                       </select>
                     </label>
-                    <button disabled={busy} className="action">
+                    <button disabled={busy} className="action justify-self-start">
                       Dispatch team
                     </button>
                   </form>
                 ) : (
                   <button className="link text-left" onClick={() => go('teams')}>
-                    No team available. Add a team →
+                    No available team ready for dispatch. Manage teams →
                   </button>
                 )}
               </section>
+
               <section className="panel pad stack">
                 <h2>Alerts in effect</h2>
                 {!notices.length && <p className="quiet">No active alerts.</p>}
@@ -460,8 +485,10 @@ export function Incident({ data, id, go, run, busy }) {
                   Public message
                   <textarea name="message" maxLength={500} required />
                 </label>
-                {i.stage === 'under_control' && (a || notices.length > 0) && (
-                  <p className="quiet">Complete the assignment and end active alerts to resolve.</p>
+                {i.stage === 'under_control' && (activeList.length > 0 || notices.length > 0) && (
+                  <p className="quiet">
+                    Complete all team assignments and end active alerts before resolving.
+                  </p>
                 )}
                 <button disabled={busy} className="action">
                   Publish update
@@ -469,19 +496,44 @@ export function Incident({ data, id, go, run, busy }) {
               </form>
             </>
           )}
-          {can && (next || messages.length > 0) && (
+
+          {(can || isResponder || data.me.role === 'admin') && finishedList.length > 0 && (
             <section className="panel pad stack">
-              <h2>Authority chat</h2>
+              <h2>Completed & previous team responses</h2>
+              {finishedList.map((a) => {
+                const team = data.teams.find((t) => t.id === a.team)
+                return (
+                  <div key={a.id} className="rounded-xl bg-paper p-3 stack gap-1 break-words">
+                    <div className="line justify-between">
+                      <b>{team?.name || 'Response team'}</b>
+                      <Badge value={a.status} />
+                    </div>
+                    <small>{when(a.completed_at || a.updated || a.created)}</small>
+                    {a.completion_notes && <p className="quiet">{a.completion_notes}</p>}
+                  </div>
+                )
+              })}
+            </section>
+          )}
+
+          {canChat && (
+            <section className="panel pad stack">
+              <h2>Authority & responder chat</h2>
+              {!messages.length && <p className="quiet">No coordination messages yet.</p>}
               {messages.map((m) => (
                 <div key={m.id} className="rounded-xl bg-paper p-3 break-words">
-                  <b>{m.name}</b> <small>{when(m.created)}</small>
-                  <p>{m.body}</p>
+                  <div className="line">
+                    <b>{m.name}</b>
+                    {m.role && <Badge value={m.role} />}
+                    <small>{when(m.created)}</small>
+                  </div>
+                  <p className="mt-1">{m.body}</p>
                 </div>
               ))}
               {next && (
                 <form className="stack" onSubmit={send('message')}>
                   <label>
-                    Internal message
+                    Coordination message
                     <textarea name="message" maxLength={1000} required />
                   </label>
                   <button className="action" disabled={busy}>

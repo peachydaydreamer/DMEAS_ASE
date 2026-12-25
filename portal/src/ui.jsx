@@ -20,13 +20,15 @@ export function Empty({ children }) {
   )
 }
 export function Badge({ value }) {
-  const tone = ['critical', 'rejected', 'cancelled', 'suspended'].includes(value)
+  const tone = ['critical', 'rejected', 'cancelled', 'suspended', 'off_duty'].includes(value)
     ? 'bg-rose-100 text-rose-900'
-    : ['high', 'pending'].includes(value)
+    : ['high', 'pending', 'received', 'standby'].includes(value)
       ? 'bg-amber-100 text-amber-900'
-      : ['verified', 'active', 'open', 'completed', 'under_control'].includes(value)
-        ? 'bg-teal-100 text-teal-900'
-        : 'bg-slate-100 text-slate-700'
+      : ['accepted', 'en_route', 'on_scene', 'in_progress', 'responder'].includes(value)
+        ? 'bg-sky-100 text-sky-900'
+        : ['verified', 'active', 'open', 'completed', 'under_control', 'available'].includes(value)
+          ? 'bg-teal-100 text-teal-900'
+          : 'bg-slate-100 text-slate-700'
   return (
     <span className={'inline-block px-2.5 py-1 text-xs font-semibold rounded-md ' + tone}>
       {readable(value)}

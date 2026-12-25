@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { MapPin, Plus, Check } from 'lucide-react'
 import { Badge, Empty, Select, Timeline } from './ui'
 import { Picker } from './Geo'
-import { change, activeAssignment, distance, values, when } from './api'
+import { TEAM_TYPES, change, activeAssignment, distance, readable, values, when } from './api'
 
 export function Location({ data, run, busy }) {
   const [point, pick] = useState(data.place)
@@ -125,19 +125,15 @@ export function Teams({ data, run, busy, open }) {
           <div className="pair">
             <label>
               Team name
-              <input name="name" minLength={2} maxLength={80} required />
+              <input
+                name="name"
+                minLength={2}
+                maxLength={80}
+                placeholder="e.g. Colombo Fire Unit 1"
+                required
+              />
             </label>
-            <Select
-              title="Department"
-              name="department"
-              items={[
-                'Disaster management',
-                'Medical',
-                'Fire and rescue',
-                'Police',
-                'Local government',
-              ]}
-            />
+            <Select title="Response team type" name="department" items={TEAM_TYPES} />
           </div>
           <button className="action justify-self-start" disabled={busy}>
             Add team
@@ -155,7 +151,7 @@ export function Teams({ data, run, busy, open }) {
                 <h3>{t.name}</h3>
                 <small>{t.department}</small>
               </div>
-              <Badge value={a?.status || 'available'} />
+              <Badge value={a ? a.status : t.availability || 'available'} />
               {a && (
                 <button className="link" onClick={() => open(a.incident)}>
                   View assignment
@@ -165,7 +161,9 @@ export function Teams({ data, run, busy, open }) {
           )
         })}
       </section>
-      <p className="quiet">Authorities can assign available teams from a verified incident.</p>
+       <p className="quiet">
+        Authorities can assign one or more available teams from a verified incident.
+      </p>
     </div>
   )
 }
@@ -401,6 +399,80 @@ export function Shelters({ data, run, busy, go }) {
   )
 }
 
+function AccountForm({ person, teams, busy, run }) {
+  const [role, setRole] = useState(person.role)
+  return (
+    <form
+      className="stack pt-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        const f = e.currentTarget
+        const d = values(f)
+        run(
+          () =>
+            change('account', {
+              id: person.id,
+              role,
+              team: role === 'responder' ? d.team : null,
+              enabled: !!d.enabled,
+              message: d.message,
+            }),
+          'Account updated',
+          () => {
+            f.closest('details')?.removeAttribute('open')
+            f.reset()
+          },
+        )
+      }}
+    >
+      <label>
+        Role
+        <select required name="role" value={role} onChange={(e) => setRole(e.target.value)}>
+          {['civilian', 'authority', 'responder'].map((r) => (
+            <option key={r} value={r}>
+              {readable(r)}
+            </option>
+          ))}
+          </select>
+        </label>
+      {role === 'responder' && (
+        <label>
+          Assigned response team
+          <select required name="team" defaultValue={person.team || ''}>
+            <option disabled value="">
+              Select a verified response team…
+            </option>
+            {teams.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name} · {t.department}
+              </option>
+        ))}
+          </select>
+        </label>
+        )}
+      {role === 'responder' && !teams.length && (
+        <p className="quiet text-amber-800">
+          No response teams registered yet. An Authority must add a team under Dispatch first.
+        </p>
+      )}
+      <label className="tick">
+        <input type="checkbox" name="enabled" defaultChecked={person.enabled} />
+        Allow access
+      </label>
+      <label>
+        Reason for change
+        <input name="message" required maxLength={250} />
+      </label>
+      <button
+        className="action justify-self-start"
+        disabled={busy || (role === 'responder' && !teams.length)}
+      >
+        Update access
+      </button>
+    </form>
+  )
+}
+
 export function People({ data, busy, run }) {
   const [query, filter] = useState('')
   return (
@@ -413,57 +485,32 @@ export function People({ data, busy, run }) {
       />
       {data.people
         .filter((p) => (p.name + ' ' + p.email).toLowerCase().includes(query.toLowerCase()))
-        .map((p) => (
-          <article key={p.id + p.role + p.enabled} className="panel pad stack">
-            <div className="line">
-              <span className="mr-auto">
-                <h3>{p.name}</h3>
-                <span className="quiet break-all">{p.email}</span>
-              </span>
-              <Badge value={p.role} />
-              <Badge value={p.enabled ? 'active' : 'suspended'} />
-            </div>
-            {p.role !== 'admin' && (
-              <details>
-                <summary className="link">Manage access</summary>
-                <form
-                  className="stack pt-4"
-                  onSubmit={(e) => {
-                    e.preventDefault()
-                    const f = e.currentTarget,
-                      d = values(f)
-                    run(
-                      () => change('account', { id: p.id, ...d, enabled: !!d.enabled }),
-                      'Account updated',
-                      () => {
-                        f.closest('details')?.removeAttribute('open')
-                        f.reset()
-                      },
-                    )
-                  }}
-                >
-                  <Select
-                    title="Role"
-                    name="role"
-                    value={p.role}
-                    items={['civilian', 'authority']}
-                  />
-                  <label className="tick">
-                    <input type="checkbox" name="enabled" defaultChecked={p.enabled} />
-                    Allow access
-                  </label>
-                  <label>
-                    Reason for change
-                    <input name="message" required maxLength={250} />
-                  </label>
-                  <button className="action justify-self-start" disabled={busy}>
-                    Update access
-                  </button>
-                </form>
-              </details>
-            )}
-          </article>
-        ))}
+        .map((p) => {
+          const team = p.team ? data.teams.find((t) => t.id === p.team) : null
+          return (
+            <article key={p.id + p.role + p.enabled + (p.team || '')} className="panel pad stack">
+              <div className="line">
+                <span className="mr-auto">
+                  <h3>{p.name}</h3>
+                  <span className="quiet break-all">{p.email}</span>
+                  {team && (
+                    <p className="quiet">
+                      Team: {team.name} · {team.department}
+                    </p>
+                  )}
+                </span>
+                <Badge value={p.role} />
+                <Badge value={p.enabled ? 'active' : 'suspended'} />
+              </div>
+              {p.role !== 'admin' && (
+                <details>
+                  <summary className="link">Manage access</summary>
+                  <AccountForm person={p} teams={data.teams} busy={busy} run={run} />
+                </details>
+              )}
+            </article>
+          )
+        })}
     </div>
   )
 }

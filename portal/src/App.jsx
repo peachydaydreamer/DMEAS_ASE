@@ -18,17 +18,22 @@ import {
   Activity,
   CheckCircle,
   CircleAlert,
+  ClipboardCheck,
+MessageSquare
 } from 'lucide-react'
 import { db, readable, workspace } from './api'
 import { Brand } from './ui'
 import { Reports, ReportList, Incident, NewReport } from './Incidents'
 import { Location, Shelters, Teams, Alerts, People, Audit } from './Operations'
+import { ResponderHome, ResponderAssignments } from './Responder'
+import { Messages } from './Messages'
 import { IncidentMap } from './Geo'
 import { SosList, Assist } from './Help'
 const Analytics = lazy(() => import('./Analytics'))
 
 const pages = {
   home: ['Overview', LayoutDashboard],
+  assignments: ['My assignments', ClipboardCheck],
   reports: ['Reports', FileText],
   map: ['Incident map', MapIcon],
   alerts: ['Alerts', Bell],
@@ -40,9 +45,11 @@ const pages = {
   logs: ['Activity log', History],
   report: ['Report incident', Plus],
   incident: ['Incident details', FileText],
+  messages: ['Messages', MessageSquare],
 }
 function navigation(role) {
-  const items = ['home', 'reports', 'map', 'alerts', 'shelters']
+  if (role === 'responder') return ['home', 'assignments', 'messages', 'map', 'shelters']
+  const items = ['home', 'reports', 'messages', 'map', 'alerts', 'shelters']
   if (role === 'civilian') items.push('location')
   else items.push('teams', 'analytics')
   if (role === 'admin') items.push('people', 'logs')
@@ -428,12 +435,12 @@ function Shell({ userId }) {
     )
   const role = data.me.role,
     nav = navigation(role)
+  const canReport = role === 'civilian' || role === 'authority'
   const current =
-    nav.includes(page) || page === 'incident' || (page === 'report' && role !== 'admin')
-      ? page
-      : 'home'
+      nav.includes(page) || page === 'incident' || (page === 'report' && canReport) ? page : 'home'
   const Screen = {
-    home: Dashboard,
+    home: role === 'responder' ? ResponderHome : Dashboard,
+    assignments: ResponderAssignments,
     reports: Reports,
     map: IncidentMap,
     report: NewReport,
@@ -441,29 +448,36 @@ function Shell({ userId }) {
     location: Location,
     alerts: Alerts,
     shelters: Shelters,
+    messages: Messages,
     people: People,
     analytics: Analytics,
     logs: Audit,
     teams: Teams,
   }[current]
   const unread = data.alerts.filter((a) => a.active && !a.seen).length
+  const roleLabel =
+    role === 'admin' ? 'System admin' : role === 'responder' ? 'Emergency responder' : role
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[235px_minmax(0,1fr)]">
-      <aside className="bg-ink text-white p-4 lg:p-5 lg:sticky top-0 lg:h-dvh flex flex-col lg:overflow-y-auto">
+      <aside className="bg-ink text-white p-4 lg:p-5 lg:pb-20 lg:sticky top-0 lg:h-dvh flex flex-col lg:overflow-y-auto">
         <div className="line justify-between">
           <Brand />
           <button aria-label="Sign out" className="lg:hidden p-2" onClick={signOut}>
             <LogOut size={18} />
           </button>
         </div>
-        <div className="tag text-teal-200 mt-10 mb-4 hidden lg:block">
-          {role === 'admin' ? 'System admin' : role}
-        </div>
+        <div className="tag text-teal-200 mt-10 mb-4 hidden lg:block">{roleLabel}</div>
         <label className="lg:hidden pt-3">
           <span className="sr-only">Navigate</span>
           <select
             aria-label="Navigate"
-            value={['report', 'incident'].includes(current) ? 'reports' : current}
+            value={
+              ['report', 'incident'].includes(current)
+                ? role === 'responder'
+                  ? 'assignments'
+                  : 'reports'
+                : current
+            }
             onChange={(e) => go(e.target.value)}
           >
             {nav.map((k) => (
@@ -478,7 +492,9 @@ function Shell({ userId }) {
           {nav.map((k) => {
             const [title, Icon] = pages[k]
             const active =
-              k === current || (k === 'reports' && ['report', 'incident'].includes(current))
+              k === current ||
+              (k === 'reports' && ['report', 'incident'].includes(current)) ||
+              (k === 'assignments' && current === 'incident')
             return (
               <button
                 key={k}
@@ -512,7 +528,7 @@ function Shell({ userId }) {
           </div>
         </div>
       </aside>
-      <main className="p-4 sm:p-7 xl:p-10 w-full min-w-0 max-w-[1560px] mx-auto">
+      <main className="p-4 sm:p-7 xl:p-10 pb-24 w-full min-w-0 max-w-[1560px] mx-auto">
         <header className="line justify-between mb-6 gap-4">
           <div>
             <div className="tag text-sea mb-2">{readable(role)} · Sri Lanka</div>
@@ -530,7 +546,7 @@ function Shell({ userId }) {
             >
               <RefreshCw size={18} />
             </button>
-            {role !== 'admin' && current !== 'report' && (
+            {canReport && current !== 'report' && (
               <button className="action" onClick={() => go('report')}>
                 <Plus size={17} />
                 Report incident
@@ -562,14 +578,16 @@ function Shell({ userId }) {
             You have {unread} unread active alert(s). View alerts →
           </button>
         )}
-        {role !== 'civilian' && current === 'home' && <SosList />}
+        {['authority', 'admin'].includes(role) && current === 'home' && <SosList />}
         <Suspense fallback={<p>Loading charts…</p>}>
           <Screen
             key={current === 'incident' ? id : current}
             {...{ data, go, open, run, busy, id, large: true }}
           />
         </Suspense>
-        {current === 'incident' && role !== 'admin' && <Assist key={id} report={id} />}
+        {current === 'incident' && ['civilian', 'authority'].includes(role) && (
+          <Assist key={id} report={id} />
+        )}
         <p className="mt-5 text-xs text-slate-500 lg:hidden">
           Reporting here does not call emergency services. In danger? Call 119.
         </p>

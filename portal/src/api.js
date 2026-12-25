@@ -78,9 +78,61 @@ export async function attachment(file) {
   return data.signedUrl
 }
 
+export const RESPONSE_STEPS = [
+  'received',
+  'accepted',
+  'en_route',
+  'on_scene',
+  'in_progress',
+  'completed',
+]
+
+export const NEXT_STEP = {
+  received: 'accepted',
+  accepted: 'en_route',
+  en_route: 'on_scene',
+  on_scene: 'in_progress',
+  in_progress: 'completed',
+}
+
+export const TEAM_TYPES = [
+  'Fire and Rescue',
+  'Disaster Response Team',
+  'Medical and Ambulance Team',
+  'Police / Traffic Rescue',
+  'Search and Rescue Team',
+  'Local Government Response Team',
+]
+
+export const AVAILABILITY_OPTIONS = ['available',
+   'standby', 'off_duty']
+export const RECOMMENDED_TEAMS = {
+  Fire: ['Fire and Rescue'],
+  Flood: ['Disaster Response Team'],
+  Medical: ['Medical and Ambulance Team'],
+  'Road accident': ['Police / Traffic Rescue', 'Medical and Ambulance Team', 'Search and Rescue Team'],
+  Landslide: ['Search and Rescue Team'],
+  Earthquake: ['Disaster Response Team'],
+  Infrastructure: ['Local Government Response Team'],
+  Storm: ['Disaster Response Team'],
+  Tsunami: ['Disaster Response Team', 'Search and Rescue Team'],
+  Other: ['Disaster Response Team'],
+}
+
+const LABELS = {
+  received: 'Assignment received',
+  accepted: 'Assignment accepted',
+  en_route: 'En route',
+  on_scene: 'Arrived on scene',
+  in_progress: 'Response in progress',
+  completed: 'Response completed',
+  responder: 'Emergency responder',
+  off_duty: 'Off duty',
+}
+
 export const activeAssignment = (a) => !['completed', 'cancelled'].includes(a.status)
 export const readable = (name) =>
-  (name || '').replaceAll('_', ' ').replace(/^./, (x) => x.toUpperCase())
+  LABELS[name] || (name || '').replaceAll('_', ' ').replace(/^./, (x) => x.toUpperCase())
 export const when = (date) =>
   new Date(date).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })
 export const values = (f) => Object.fromEntries(new FormData(f))
