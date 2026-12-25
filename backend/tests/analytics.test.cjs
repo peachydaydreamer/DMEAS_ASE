@@ -43,6 +43,9 @@ function fixture(t) {
     sql.exec(ddl("dispatch.sql"));
     sql.exec(ddl("shelters.sql"));
     sql.exec(`
+      INSERT INTO response_teams(team_id,department_code,team_name,is_active) VALUES
+          (1,'DMC','DMC Demo 1',1),(2,'FIRE','Fire Demo 1',1),(3,'POLICE','Police Demo 1',1),
+          (4,'MEDICAL','Medical Demo 1',1),(5,'LOCAL','Local Demo 1',1);  
       UPDATE response_teams SET is_active=0 WHERE department_code='LOCAL';
       INSERT INTO shelters(shelter_name,address,latitude,longitude,capacity,occupied,is_open,
           evacuation_info,created_by,updated_by) VALUES

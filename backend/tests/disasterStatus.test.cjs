@@ -48,6 +48,8 @@ function fixture(t) {
     `);
     sql.exec(schema("dispatch.sql"));
     sql.exec(schema("disaster_status.sql"));
+    sql.exec(`INSERT INTO response_teams(team_id,department_code,team_name,is_active) VALUES
+        (1,'DMC','DMC Demo 1',1),(2,'FIRE','Fire Demo 1',1);`);
     let open=0;
     const execute=async (query,values=[])=>{
         const stmt=sql.prepare(query.replace(/\s+FOR UPDATE\s*$/i,""));

@@ -18,8 +18,26 @@ async function call(user,method,endpoint,body,expected=200){
   return result;
 }
 before(async()=>{
+  const {hash}=require('../config/auth');
   server=await start(0);
   base='http://127.0.0.1:'+server.address().port+'/api/';
+  const pw=await hash('Demo@2026');
+  const seeds=[
+    [1,'Test Civilian','test@example.com',1],
+    [2,'Authority Officer','authority@example.com',2],
+    [3,'Admin User','admin@example.com',3],
+    [4,'Second Civilian','civilian2@example.com',1],
+    [5,'Responder Officer','responder@example.com',2],
+  ];
+  for(const [id,name,email,roleId] of seeds){
+    await db.execute('INSERT INTO users(user_id,full_name,email,password_hash,role_id,is_active) VALUES(?,?,?,?,?,1)',[id,name,email,pw,roleId]);
+  }
+  await db.execute("INSERT INTO shelters(shelter_name,address,latitude,longitude,capacity,occupied,is_open,evacuation_info,created_by,updated_by) VALUES('Negombo Hall','Negombo',7.2008,79.8737,100,10,1,'Test only',2,2)");
+  await db.execute("INSERT INTO disaster_reports(report_id,user_id,category_id,title,description,severity,location,latitude,longitude,status) VALUES(1,1,1,'Initial exercise','Seeded test report','high','Negombo',7.201,79.87,'verified')");
+  await db.execute("INSERT INTO emergency_alerts(alert_id,report_id,issued_by,title,message,safety_instructions,severity,location,latitude,longitude,radius_km,expires_at) VALUES(1,1,2,'Initial alert','Test alert','Stay safe','high','Negombo',7.201,79.87,5,datetime('now','+1 hour'))");
+  await db.execute("INSERT INTO notifications(user_id,alert_id) VALUES(1,1)");
+  await db.execute("INSERT INTO response_teams(team_id,department_code,team_name,is_active) VALUES(1,'DMC','DMC Test Team',1)");
+  await db.execute("INSERT INTO incident_dispatches(report_id,team_id,status,dispatched_by,updated_by) VALUES(1,1,'dispatched',2,2)");
   for(const role of ['test','authority','admin','civilian2','responder']){
     tokens[role]=(await call(null,'POST','auth/login',{email:role+'@example.com',password:'Demo@2026'})).token;
   }

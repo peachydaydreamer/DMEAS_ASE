@@ -40,6 +40,11 @@ function fixture(t) {
             (18,9,'Exercise I','low','I','resolved'), (19,44,'Exercise J','medium','J','verified');
     `);
     sql.exec(ddl);
+    sql.exec(`
+        INSERT INTO response_teams(department_code,team_name,is_active) VALUES
+            ('DMC','DMC Demo 1',1),('FIRE','Fire Demo 1',1),('POLICE','Police Demo 1',1),
+            ('MEDICAL','Medical Demo 1',1),('LOCAL','Local Demo 1',1);
+    `);
     let open = 0;
     const execute = async (query,params=[]) => {
         const cleaned = query.replace(/\s+FOR UPDATE\s*$/i,"");

@@ -41,10 +41,19 @@ export async function submitReport(person, fields, file) {
   let evidence = null
   // Shrink large photos so they upload on slow connections
   if (file?.size > 300000 && file.type.startsWith('image/')) {
-    const img = await createImageBitmap(file), k = Math.min(1, 1280 / Math.max(img.width, img.height))
-    const c = Object.assign(document.createElement('canvas'), { width: img.width * k, height: img.height * k })
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
-    file = await new Promise((done) => c.toBlob(done, 'image/jpeg', 0.7))
+    const img = await createImageBitmap(file)
+    try {
+      const k = Math.min(1, 1280 / Math.max(img.width, img.height))
+      const c = Object.assign(document.createElement('canvas'), {
+        width: Math.round(img.width * k),
+        height: Math.round(img.height * k),
+      })
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
+      const blob = await new Promise((done) => c.toBlob(done, 'image/jpeg', 0.7))
+      if (blob && blob.size < file.size) file = blob
+    } finally {
+      img.close?.()
+    }
   }
   if (file?.size) {
     const ext = fileTypes[file.type]

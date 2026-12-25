@@ -1,8 +1,7 @@
 -- Run once in Supabase SQL Editor, after setup.sql
 create table dmeas.sos(id bigint generated always as identity primary key, category text not null,
   phone text not null check(phone ~ '^\+?[0-9]{9,15}$'), place text, lat double precision, lng double precision,
-  created timestamptz not null default now(), handled boolean not null default false,
-  check(lat is not null or length(trim(place))>0));
+  check((lat is not null and lng is not null) or length(trim(coalesce(place,'')))>0));  check(lat is not null or length(trim(place))>0));
 create table dmeas.help(id bigint generated always as identity primary key, incident uuid not null references dmeas.incidents,
   actor uuid not null references dmeas.people, body text not null check(length(trim(body)) between 1 and 1000), created timestamptz not null default now());
 -- Simulated SMS: rows wait here until a real gateway sends them
@@ -16,8 +15,8 @@ begin
      or (select count(*) from dmeas.sos s where s.created > now()-interval '10 minutes') >= 100
   then raise exception 'Too many reports. Please call 119.'; end if;
   insert into dmeas.sos(category,phone,place,lat,lng) values(category,p,left(place,200),lat,lng) returning id into n;
-  insert into dmeas.sms(phone,body) values(p,'DMEAS: report #'||n||' received. If in danger, call 119.');
-  return n;
+  insert into dmeas.sos(category,phone,place,lat,lng) values(category,p,nullif(left(trim(coalesce(place,'')),200),''),lat,lng) returning id into n;
+insert into dmeas.sms(phone,body) values(p,'DMEAS: report #'||n||' received. Move somewhere safe. An officer will call you.');
 end $$;
 
 create function public.dmeas_sos_list(done bigint default null) returns setof dmeas.sos
@@ -36,8 +35,7 @@ begin
     where p.id=auth.uid() and p.enabled and (i.owner=p.id or p.role='authority'))
   then raise exception 'Not allowed'; end if;
   if message is not null then insert into dmeas.help(incident,actor,body) values(report,auth.uid(),message); end if;
-  return (select coalesce(jsonb_agg(jsonb_build_object('id',h.id,'name',p.name,'body',h.body) order by h.id),'[]'::jsonb)
-    from dmeas.help h join dmeas.people p on p.id=h.actor where h.incident=report);
+if nullif(trim(message),'') is not null then insert into dmeas.help(incident,actor,body) values(report,auth.uid(),trim(message)); end if;    from dmeas.help h join dmeas.people p on p.id=h.actor where h.incident=report);
 end $$;
 
 create function dmeas.alert_sms() returns trigger language plpgsql security definer set search_path='' as $$

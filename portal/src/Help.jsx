@@ -27,6 +27,148 @@ const tile = 'min-h-14 rounded-lg border-2 border-ink font-bold flex items-cente
 
 export default function Help() {
   const [view, show] = useState(''), [lang, setLang] = useState(0), [type, pick] = useState(''),
+    [pos, setPos] = useState(null), [gpsState, setGps] = useState(''), [msg, say] = useState(''), [busy, wait] = useState(false)
+  const t = (k) => (lang ? L[k][lang - 1] : EN[k] || k)
+  useEffect(() => {
+    const sub = db?.auth.onAuthStateChange((e) => e === 'PASSWORD_RECOVERY' && show('password'))
+    return () => sub?.data.subscription.unsubscribe()
+  }, [])
+  useEffect(() => {
+    if (!view) return
+    const onKey = (e) => { if (e.key === 'Escape') show('') }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [view])
+  function emergency() {
+    show('sos'); say(''); setPos(null); setGps('searching')
+    if (!navigator.geolocation) return setGps('none')
+    navigator.geolocation.getCurrentPosition(
+      (p) => { setPos(p.coords); setGps('found') },
+      () => setGps('none'),
+      { timeout: 8000, enableHighAccuracy: true },
+    )
+  }
+  async function send(e) {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget)
+    const phone = String(f.get('phone') || '').replace(/[\s-]/g, '')
+    const place = String(f.get('place') || '').trim()
+    if (!type) return say(t('1. What is happening?'))
+    if (!/^\+?[0-9]{9,15}$/.test(phone)) return say(t('3. Your phone number') + ' (07X XXX XXXX)')
+    if (!pos && !place) return say(t('Town or landmark'))
+    if (!db) return say('Not connected. Please call 119.')
+    wait(true)
+    const { data, error } = await db.rpc('dmeas_sos', { category: type, phone,
+      place: place || null, lat: pos?.latitude ?? null, lng: pos?.longitude ?? null })
+    wait(false)
+    say(error ? error.message + ' (119)' : '✅ #' + data + ' ' + t('sent'))
+  }
+  async function password(e) {
+    e.preventDefault()
+    if (!db) return say('Not connected.')
+    const { error } = await db.auth.updateUser({ password: new FormData(e.currentTarget).get('password') })
+    say(error ? error.message : '✅ Password changed')
+  }
+  return (
+    <>
+      <div className="fixed inset-x-3 bottom-3 z-[2000] flex items-center justify-between gap-2 pointer-events-none">
+        <button onClick={() => { say(''); show('help') }} className="pointer-events-auto rounded-full bg-ink text-white text-base sm:text-lg font-semibold px-4 sm:px-5 py-3 border-2 border-white shadow-lg whitespace-nowrap">❓ {t('Help')}</button>
+        <button onClick={emergency} className="pointer-events-auto rounded-full bg-rose-700 text-white text-base sm:text-xl font-bold px-4 sm:px-6 py-3 sm:py-4 shadow-lg whitespace-nowrap">🆘 {t('Emergency')}</button>
+      </div>
+      {view && (
+        <div role="dialog" aria-modal="true" aria-labelledby="dmeas-help-title" onClick={(e) => { if (e.target === e.currentTarget) show('') }} className="fixed inset-0 z-[3000] bg-black/60 grid place-items-center p-3">
+          <div className="bg-white text-ink rounded-xl p-5 w-full max-w-md max-h-[92dvh] overflow-auto stack gap-3 text-lg">
+            <div className="line justify-between">
+              <div className="line" role="group" aria-label="Language">{['English','සිංහල','தமிழ்'].map((n, i) => (
+                <button key={n} type="button" aria-pressed={i === lang} onClick={() => setLang(i)} className={'px-2 rounded ' + (i === lang ? 'font-bold underline bg-slate-100' : '')}>{n}</button>))}</div>
+              <button type="button" className="px-2" onClick={() => show('')}>✕ {t('Close')}</button>
+            </div>
+            {view === 'help' && <><h2 id="dmeas-help-title">{t('Help')}</h2><ol className="list-decimal pl-6 space-y-2">{['h1','h2','h3'].map((k) => <li key={k}>{t(k)}</li>)}</ol></>}
+            {view === 'password' && (
+              <form onSubmit={password} className="stack"><h2 id="dmeas-help-title">New password</h2><label>New password<input type="password" name="password" minLength={8} required /></label>
+                <button className="action">Change password</button><p role="alert">{msg}</p></form>)}
+            {view === 'sos' && (
+              <form onSubmit={send} className="stack gap-3">
+                <h2 id="dmeas-help-title">{t('Emergency report')}</h2>
+                <b>{t('Life in danger? Call now:')}</b>
+                <div className="grid grid-cols-2 gap-2">{[['Police',119],['Ambulance',1990],['Fire',110],['Disaster',117]].map(([n, p]) => <a key={p} href={'tel:' + p} className={tile + 'px-2 text-center'}>📞 {t(n)} {p}</a>)}</div>
+                <b>{t('1. What is happening?')}</b>
+                <div className="grid grid-cols-2 gap-2">{types.map(([n, i]) => <button type="button" key={n} aria-pressed={type === n} onClick={() => pick(n)} className={tile + 'px-2 ' + (type === n ? 'bg-ink text-white' : '')}>{i} {t(n)}</button>)}</div>
+                <label>{t('2. Where are you?')} {gpsState === 'found' ? '✅' : gpsState === 'searching' ? '…' : '✍️'}<input name="place" required={!pos} maxLength={200} placeholder={t('Town or landmark')} /></label>
+                <label>{t('3. Your phone number')}<input name="phone" type="tel" autoComplete="tel" required placeholder="07X XXX XXXX" /></label>
+                <button disabled={busy} className="bg-rose-700 text-white rounded-lg min-h-16 text-2xl font-bold">{t('SEND REPORT')}</button>
+                <p role="alert" className="font-bold">{msg}</p>
+                <p className="text-base">{t('safe')}</p>
+              </form>)}
+          </div>
+        </div>)}
+    </>
+  )
+}
+
+export function SosList() {
+  const [rows, set] = useState([])
+  const load = useCallback(async (done = null) => {
+    if (!db) return
+    const { data } = await db.rpc('dmeas_sos_list', { done })
+    if (data) set(data)
+  }, [])
+  useEffect(() => {
+    const first = setTimeout(load, 0), timer = setInterval(load, 15000)
+    return () => { clearTimeout(first); clearInterval(timer) }
+  }, [load])
+  if (!rows.length) return null
+  return (
+    <section className="panel pad stack mb-4 border-2 border-rose-700"><h2>🆘 SOS reports: call back</h2>
+      {rows.map((r) => {
+        const hasGps = r.lat != null && r.lng != null
+        const lat = hasGps ? r.lat : 7.8731
+        const lng = hasGps ? r.lng : 80.7718
+        return (
+          <div key={r.id} className="line justify-between">
+            <span>
+              <b className="text-rose-800">CRITICAL · PENDING</b> · <b>{r.category}</b> ·{' '}
+              <a className="link" href={'tel:' + r.phone}>{r.phone}</a> ·{' '}
+              {r.place || (hasGps ? 'GPS location' : '')}{' '}
+              {!hasGps && <b className="text-amber-900">· Call to confirm location</b>}{' '}
+              <a className="link" target="_blank" rel="noreferrer" href={`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=${hasGps ? 17 : 7}/${lat}/${lng}`}>
+                {hasGps ? 'Map' : 'Placeholder pin'}
+              </a>
+            </span>
+            <button className="soft" onClick={() => load(r.id)}>Handled</button>
+          </div>
+        )
+      })}
+    </section>)
+}
+
+export function Assist({ report }) {
+  const [list, set] = useState([]), [error, fail] = useState('')
+  const load = useCallback(async (message = null) => {
+    if (!db) return false
+    const { data, error } = await db.rpc('dmeas_help', { report, message })
+    if (data) set(data)
+    fail(error && message ? error.message : '')
+    return !error
+  }, [report])
+  useEffect(() => {
+    const first = setTimeout(load, 0), timer = setInterval(load, 15000)
+    return () => { clearTimeout(first); clearInterval(timer) }
+  }, [load])
+  async function send(e) {
+    e.preventDefault()
+    const form = e.currentTarget
+    const body = String(new FormData(form).get('body') || '').trim()
+    if (!body) return fail('Enter a message first.')
+    if (await load(body)) form.reset()
+  }
+  return (
+    <section className="panel pad stack mt-5"><h2>Assistance messages</h2><p className="quiet">If life is in danger, call 119.</p>
+      {list.map((m) => <p key={m.id}><b>{m.name}:</b> {m.body}</p>)}
+      <form onSubmit={send} className="stack"><label>Message<textarea name="body" required maxLength={1000} /></label><button className="action">Send message</button></form>
+      <p role="alert">{error}</p></section>)
+}export default function Help() {
+  const [view, show] = useState(''), [lang, setLang] = useState(0), [type, pick] = useState(''),
     [pos, setPos] = useState(null), [msg, say] = useState(''), [busy, wait] = useState(false)
   const t = (k) => (lang ? L[k][lang - 1] : EN[k] || k)
   useEffect(() => {
