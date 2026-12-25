@@ -1,0 +1,11 @@
+backend/
+frontend/
+public/
+.env
+.env.*
+*.sql
+*.zip
+*.sqlite*
+uploads/
+node_modules/
+dist/

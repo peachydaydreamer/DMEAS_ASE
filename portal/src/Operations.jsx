@@ -1,0 +1,488 @@
+import { useState } from 'react'
+import { MapPin, Plus, Check } from 'lucide-react'
+import { Badge, Empty, Select, Timeline } from './ui'
+import { Picker } from './Geo'
+import { change, activeAssignment, distance, values, when } from './api'
+
+export function Location({ data, run, busy }) {
+  const [point, pick] = useState(data.place)
+  const [enabled, toggle] = useState(data.place?.alerts ?? false)
+  function save(e) {
+    e.preventDefault()
+    run(
+      () => change('save_location', { ...point, alerts: enabled }),
+      'Location and alert settings saved',
+    )
+  }
+  return (
+    <form className="panel pad stack max-w-3xl" onSubmit={save}>
+      <Picker point={point} onChange={pick} title="Where would you like to receive alerts?" />
+      <label className="tick">
+        <input type="checkbox" checked={enabled} onChange={(e) => toggle(e.target.checked)} />
+        Receive nearby alerts in the app
+      </label>
+      <p className="quiet">
+        This saves one point for nearby alerts and shelter distances. Your device is only located
+        when you press “Use my location”.
+      </p>
+      <div className="line">
+        <button className="action" disabled={!point || busy}>
+          Save location
+        </button>
+        {data.place && (
+          <button
+            type="button"
+            className="soft"
+            disabled={busy}
+            onClick={() => {
+              if (window.confirm('Remove your saved place and stop nearby alerts?'))
+                run(
+                  () => change('forget_location', {}),
+                  'Location removed',
+                  () => {
+                    pick(null)
+                    toggle(false)
+                  },
+                )
+            }}
+          >
+            Remove location
+          </button>
+        )}
+      </div>
+    </form>
+  )
+}
+
+export function Alerts({ data, run, busy, open }) {
+  return (
+    <div className="stack w-full">
+      {!data.alerts.length && (
+        <div className="panel">
+          <Empty>No alerts yet.</Empty>
+        </div>
+      )}
+      {data.alerts.map((a) => (
+        <article key={a.id} className="panel pad stack break-words">
+          <div className="line">
+            <Badge value={a.active ? 'active' : 'ended'} />
+            <Badge value={a.severity} />
+            <small>{when(a.created)}</small>
+          </div>
+          <h2>{a.title}</h2>
+          <p>{a.body}</p>
+          <p className="quiet">
+            {a.department} · {a.label} · {a.radius} km · {a.ended ? 'Ended' : 'Expires'}{' '}
+            {when(a.ended || a.expires)}
+          </p>
+          <div className="line">
+            {data.me.role === 'civilian' ? (
+              !a.seen ? (
+                <button
+                  className="soft"
+                  disabled={busy}
+                  onClick={() => run(() => change('read', { id: a.id }), 'Marked as read')}
+                >
+                  <Check size={16} />
+                  Mark as read
+                </button>
+              ) : (
+                <small>Read</small>
+              )
+            ) : (
+              <button className="link" onClick={() => open(a.incident)}>
+                View incident · {a.recipients} recipients
+              </button>
+            )}
+          </div>
+          <details>
+            <summary className="link mb-3">Public timeline</summary>
+            <Timeline data={data} id={a.incident} />
+          </details>
+        </article>
+      ))}
+    </div>
+  )
+}
+
+export function Teams({ data, run, busy, open }) {
+  return (
+    <div className="stack">
+      {data.me.role === 'authority' && (
+        <form
+          className="panel pad stack"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const f = e.currentTarget
+            run(
+              () => change('team', values(f)),
+              'Team added',
+              () => f.reset(),
+            )
+          }}
+        >
+          <h2>Add response team</h2>
+          <div className="pair">
+            <label>
+              Team name
+              <input name="name" minLength={2} maxLength={80} required />
+            </label>
+            <Select
+              title="Department"
+              name="department"
+              items={[
+                'Disaster management',
+                'Medical',
+                'Fire and rescue',
+                'Police',
+                'Local government',
+              ]}
+            />
+          </div>
+          <button className="action justify-self-start" disabled={busy}>
+            Add team
+          </button>
+        </form>
+      )}
+      <section className="panel divide-y divide-edge">
+        <h2 className="pad">Dispatch board</h2>
+        {!data.teams.length && <Empty>No teams registered.</Empty>}
+        {data.teams.map((t) => {
+          const a = data.assignments.find((x) => x.team === t.id && activeAssignment(x))
+          return (
+            <div key={t.id} className="line p-4">
+              <div className="mr-auto">
+                <h3>{t.name}</h3>
+                <small>{t.department}</small>
+              </div>
+              <Badge value={a?.status || 'available'} />
+              {a && (
+                <button className="link" onClick={() => open(a.incident)}>
+                  View assignment
+                </button>
+              )}
+            </div>
+          )
+        })}
+      </section>
+      <p className="quiet">Authorities can assign available teams from a verified incident.</p>
+    </div>
+  )
+}
+
+function ShelterForm({ current, run, busy, close }) {
+  const [point, pick] = useState(
+    current.id ? { lat: current.lat, lng: current.lng, label: current.label, source: 'map' } : null,
+  )
+  const [route, setRoute] = useState(current.route || [])
+  const [waypoint, chooseWaypoint] = useState(null)
+  function save(e) {
+    e.preventDefault()
+    const fields = values(e.currentTarget)
+    if (Number(fields.occupied) > Number(fields.capacity))
+      return e.currentTarget.elements.occupied.reportValidity()
+    run(
+      () =>
+        change('shelter', {
+          ...fields,
+          ...point,
+          id: current.id,
+          revision: current.revision,
+          route,
+          open: !!fields.open,
+        }),
+      'Facility saved',
+      close,
+    )
+  }
+  const [capacity, setCapacity] = useState(current.capacity || '')
+  return (
+    <form className="panel pad stack max-w-3xl" onSubmit={save}>
+      <h2>{current.id ? 'Edit facility' : 'Add facility'}</h2>
+      <Select
+        name="kind"
+        title="Facility type"
+        items={['Shelter', 'Hospital']}
+        value={current.kind || 'Shelter'}
+      />
+      <label>
+        Name
+        <input name="name" required minLength={2} maxLength={100} defaultValue={current.name} />
+      </label>
+      <div className="pair">
+        <label>
+          Capacity
+          <input
+            type="number"
+            name="capacity"
+            required
+            min="1"
+            max="1000000"
+            value={capacity}
+            onChange={(e) => setCapacity(e.target.value)}
+          />
+        </label>
+        <label>
+          Occupied
+          <input
+            type="number"
+            name="occupied"
+            required
+            min="0"
+            max={capacity || 1000000}
+            defaultValue={current.occupied ?? 0}
+          />
+        </label>
+      </div>
+      <label className="tick">
+        <input name="open" type="checkbox" defaultChecked={current.open ?? true} />
+        Open
+      </label>
+      <Picker title="Facility entrance" point={point} onChange={pick} />
+      <div className="stack">
+        <h3>Illustrative route (optional)</h3>
+        <p className="quiet">
+          Enter route waypoints in order, starting at the assembly point. The final stop is the
+          entrance above. These points are visible on the map. Use fictional locations only.
+        </p>
+        <ol className="list-decimal pl-5">
+          {route.map((p, index) => (
+            <li key={index}>
+              {p.lat.toFixed(5)}, {p.lng.toFixed(5)}
+            </li>
+          ))}
+        </ol>
+        <div className="line">
+          <button
+            type="button"
+            className="soft"
+            disabled={route.length === 0}
+            onClick={() => setRoute(route.slice(0, -1))}
+          >
+            Undo last point
+          </button>
+          <button
+            type="button"
+            className="soft"
+            disabled={route.length >= 15}
+            onClick={() => chooseWaypoint(waypoint === null ? {} : null)}
+          >
+            {waypoint === null ? 'Choose a waypoint' : 'Cancel waypoint'}
+          </button>
+        </div>
+        {waypoint !== null && (
+          <>
+            <Picker
+              title="Tap a route point"
+              point={waypoint.lat == null ? null : waypoint}
+              onChange={chooseWaypoint}
+            />
+            <button
+              className="soft"
+              type="button"
+              disabled={waypoint.lat == null}
+              onClick={() => {
+                setRoute([...route, { lat: waypoint.lat, lng: waypoint.lng }])
+                chooseWaypoint(null)
+              }}
+            >
+              Add this point
+            </button>
+          </>
+        )}
+      </div>
+      <div className="line">
+        <button className="action" disabled={busy || !point || waypoint !== null}>
+          Save facility
+        </button>
+        <button className="soft" onClick={close} type="button">
+          Cancel
+        </button>
+      </div>
+    </form>
+  )
+}
+export function Shelters({ data, run, busy, go }) {
+  const [kind, setKind] = useState('')
+  const [editing, edit] = useState(null),
+    [count, setCount] = useState(1)
+  const can = data.me.role === 'authority'
+  if (editing)
+    return <ShelterForm current={editing} run={run} busy={busy} close={() => edit(null)} />
+  const list = data.shelters
+    .filter((s) => !kind || s.kind === kind)
+    .map((s) => ({ ...s, km: data.place ? distance(s, data.place) : null }))
+    .filter((s) => data.me.role !== 'civilian' || s.capacity - s.occupied >= count)
+    .sort((a, b) => a.km - b.km)
+  return (
+    <div className="stack">
+      {can && (
+        <button className="action justify-self-start" onClick={() => edit({})}>
+          <Plus size={16} />
+          Add facility
+        </button>
+      )}
+      <label className="max-w-sm">
+        Show facilities
+        <select value={kind} onChange={(e) => setKind(e.target.value)}>
+          <option value="">All facilities</option>
+          <option value="Shelter">Shelters</option>
+          <option value="Hospital">Hospitals</option>
+        </select>
+      </label>
+      {data.me.role === 'civilian' && (
+        <div className="panel pad stack">
+          <label className="max-w-44">
+            Spaces needed
+            <input type="number" min={1} value={count} onChange={(e) => setCount(e.target.value)} />
+          </label>
+          {data.place ? (
+            <p className="quiet">
+              Straight-line distance from {data.place.label}. Check local guidance for safe routes.
+            </p>
+          ) : (
+            <button className="link justify-self-start" onClick={() => go('location')}>
+              Save your location to sort by distance →
+            </button>
+          )}
+        </div>
+      )}
+      {!list.length && <Empty>No matching facilities.</Empty>}
+      <div className="grid md:grid-cols-2 gap-4">
+        {list.map((s) => (
+          <section key={s.id} className="panel pad stack">
+            <div className="line justify-between">
+              <h2>
+                {s.name} · {s.kind}
+              </h2>
+              <Badge value={s.open ? 'open' : 'closed'} />
+            </div>
+            <p className="quiet">
+              {s.label} {s.km != null && ' · ' + s.km.toFixed(1) + ' km'}
+            </p>
+            <b>
+              {s.capacity - s.occupied} spaces free of {s.capacity}
+            </b>
+            <progress className="w-full accent-sea" value={s.occupied} max={s.capacity} />
+            <div className="line justify-between">
+              <a
+                className="link line"
+                target="_blank"
+                rel="noreferrer"
+                href={
+                  'https://www.openstreetmap.org/?mlat=' +
+                  s.lat +
+                  '&mlon=' +
+                  s.lng +
+                  '#map=16/' +
+                  s.lat +
+                  '/' +
+                  s.lng
+                }
+              >
+                <MapPin size={16} />
+                View on map ↗
+              </a>
+              {s.open && s.route?.length > 0 && (
+                <button className="link" onClick={() => go('map')}>
+                  Routes on incident map
+                </button>
+              )}
+              {can && (
+                <button className="soft" onClick={() => edit(s)}>
+                  Edit
+                </button>
+              )}
+            </div>
+          </section>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+export function People({ data, busy, run }) {
+  const [query, filter] = useState('')
+  return (
+    <div className="stack">
+      <input
+        type="search"
+        placeholder="Search by name or email"
+        value={query}
+        onChange={(e) => filter(e.target.value)}
+      />
+      {data.people
+        .filter((p) => (p.name + ' ' + p.email).toLowerCase().includes(query.toLowerCase()))
+        .map((p) => (
+          <article key={p.id + p.role + p.enabled} className="panel pad stack">
+            <div className="line">
+              <span className="mr-auto">
+                <h3>{p.name}</h3>
+                <span className="quiet break-all">{p.email}</span>
+              </span>
+              <Badge value={p.role} />
+              <Badge value={p.enabled ? 'active' : 'suspended'} />
+            </div>
+            {p.role !== 'admin' && (
+              <details>
+                <summary className="link">Manage access</summary>
+                <form
+                  className="stack pt-4"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    const f = e.currentTarget,
+                      d = values(f)
+                    run(
+                      () => change('account', { id: p.id, ...d, enabled: !!d.enabled }),
+                      'Account updated',
+                      () => {
+                        f.closest('details')?.removeAttribute('open')
+                        f.reset()
+                      },
+                    )
+                  }}
+                >
+                  <Select
+                    title="Role"
+                    name="role"
+                    value={p.role}
+                    items={['civilian', 'authority']}
+                  />
+                  <label className="tick">
+                    <input type="checkbox" name="enabled" defaultChecked={p.enabled} />
+                    Allow access
+                  </label>
+                  <label>
+                    Reason for change
+                    <input name="message" required maxLength={250} />
+                  </label>
+                  <button className="action justify-self-start" disabled={busy}>
+                    Update access
+                  </button>
+                </form>
+              </details>
+            )}
+          </article>
+        ))}
+    </div>
+  )
+}
+
+export function Audit({ data }) {
+  return (
+    <div className="panel divide-y divide-edge">
+      {!data.logs.length && <Empty>No recorded actions yet.</Empty>}
+      {data.logs.map((l) => (
+        <div key={l.id} className="p-4 stack gap-1">
+          <div className="line">
+            <b>{data.people.find((p) => p.id === l.actor)?.name}</b>
+            <Badge value={l.action} />
+            <small>{when(l.created)}</small>
+          </div>
+          {l.reason && <p className="break-words quiet">{l.reason}</p>}
+          <small className="break-all">Record {l.target}</small>
+        </div>
+      ))}
+    </div>
+  )
+}

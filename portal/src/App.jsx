@@ -1,0 +1,600 @@
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import {
+  LayoutDashboard,
+  Map as MapIcon,
+  MapPin,
+  Bell,
+  House,
+  FileText,
+  Users,
+  LogOut,
+  History,
+  ChartColumn,
+  ShieldCheck,
+  RefreshCw,
+  Plus,
+  Truck,
+  ArrowRight,
+  Activity,
+  CheckCircle,
+  CircleAlert,
+} from 'lucide-react'
+import { db, readable, workspace } from './api'
+import { Brand } from './ui'
+import { Reports, ReportList, Incident, NewReport } from './Incidents'
+import { Location, Shelters, Teams, Alerts, People, Audit } from './Operations'
+import { IncidentMap } from './Geo'
+import { SosList, Assist } from './Help'
+const Analytics = lazy(() => import('./Analytics'))
+
+const pages = {
+  home: ['Overview', LayoutDashboard],
+  reports: ['Reports', FileText],
+  map: ['Incident map', MapIcon],
+  alerts: ['Alerts', Bell],
+  location: ['My location', MapPin],
+  shelters: ['Shelters & hospitals', House],
+  teams: ['Dispatch', Truck],
+  analytics: ['Analytics', ChartColumn],
+  people: ['Users', Users],
+  logs: ['Activity log', History],
+  report: ['Report incident', Plus],
+  incident: ['Incident details', FileText],
+}
+function navigation(role) {
+  const items = ['home', 'reports', 'map', 'alerts', 'shelters']
+  if (role === 'civilian') items.push('location')
+  else items.push('teams', 'analytics')
+  if (role === 'admin') items.push('people', 'logs')
+  return items
+}
+
+function Welcome({ children }) {
+  return (
+    <main className="grid min-h-dvh lg:grid-cols-[1fr_1.05fr] bg-white">
+      <section className="bg-ink text-white relative isolate overflow-hidden p-7 sm:p-12 lg:p-16 flex flex-col justify-between gap-12">
+        <Brand />
+        <div
+          className="hidden lg:block absolute w-[125%] aspect-square -top-1/4 left-[15%] -z-10"
+          aria-hidden="true"
+        >
+          <svg className="size-full" viewBox="0 0 500 500" fill="none">
+            <defs>
+              <radialGradient id="glow">
+                <stop stopColor="#008f81" stopOpacity=".55" />
+                <stop offset="1" stopColor="#003f45" stopOpacity="0" />
+              </radialGradient>
+            </defs>
+            <circle cx="250" cy="250" r="250" fill="url(#glow)" />
+            {[42, 84, 126, 168, 210, 252].map((r) => (
+              <circle
+                key={r}
+                cx="250"
+                cy="250"
+                r={r}
+                stroke="#5fe5c6"
+                opacity=".24"
+                strokeDasharray={r === 126 ? '3 3' : undefined}
+              />
+            ))}
+            <path
+              d="M0 250H500 M250 0V500 M70 70L430 430 M70 430L430 70"
+              stroke="#5fe5c6"
+              opacity=".12"
+            />
+            {[
+              [250, 250],
+              [315, 196],
+              [126, 274],
+              [134, 129],
+              [335, 344],
+            ].map(([cx, cy]) => (
+              <g key={cx}>
+                <circle cx={cx} cy={cy} r="10" fill="#5fe5c6" opacity=".16" />
+                <circle cx={cx} cy={cy} r="4" fill="#5fe5c6" />
+              </g>
+            ))}
+          </svg>
+        </div>
+        <div className="max-w-lg">
+          <div className="tag text-teal-200 mb-4">Sri Lanka / Community reporting</div>
+          <p className="text-3xl sm:text-4xl xl:text-5xl leading-[1.12] tracking-tight font-bold">
+            Disaster Management
+            <br />& Emergency Alerts
+          </p>
+          <p className="text-lg text-slate-200 mt-5 hidden sm:block">
+            Report an incident, follow the response and find nearby shelters.
+          </p>
+        </div>
+        <p className="text-sm text-slate-300 hidden lg:block">
+          If life is in danger, call 119, 1990 or 110.
+        </p>
+      </section>
+      <section className="grid place-items-center p-6 md:p-12">
+        <div className="w-full max-w-sm stack gap-6">{children}</div>
+      </section>
+    </main>
+  )
+}
+function Auth() {
+  const [register, setMode] = useState(false),
+    [pending, setPending] = useState(false),
+    [message, setMessage] = useState('')
+  async function send(e) {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget),
+      email = f.get('email').trim(),
+      password = f.get('password')
+    setPending(true)
+    setMessage('')
+    try {
+      const { data, error } = register
+        ? await db.auth.signUp({
+            email,
+            password,
+            options: {
+              data: { full_name: f.get('name').trim(), phone: f.get('phone').trim() },
+              emailRedirectTo: location.origin,
+            },
+          })
+        : await db.auth.signInWithPassword({ email, password })
+      if (error) throw error
+      if (!data.session) {
+        setMode(false)
+        setMessage('Check your email for the confirmation link, then sign in.')
+      }
+    } catch (err) {
+      setMessage(err.message)
+    } finally {
+      setPending(false)
+    }
+  }
+  return (
+    <Welcome>
+      <div>
+        <h1>{register ? 'Create an account' : 'Sign in'}</h1>
+        <p className="quiet mt-2">
+          {register ? 'New members join as civilians.' : 'Use your DMEAS email and password.'}
+        </p>
+      </div>
+      <form onSubmit={send} className="stack gap-5" key={String(register)}>
+        {register && (
+          <label>
+            Full name
+            <input name="name" required maxLength={100} autoComplete="name" />
+          </label>
+        )}
+        {register && (
+          <label>
+            Mobile number (for SMS alerts)
+            <input name="phone" type="tel" required pattern="[+0-9 ]{9,15}" autoComplete="tel" />
+          </label>
+        )}
+        <label>
+          Email address
+          <input
+            type="email"
+            name="email"
+            required
+            autoComplete="email"
+            placeholder="you@example.com"
+          />
+        </label>
+        <label>
+          Password
+          <input
+            type="password"
+            name="password"
+            required
+            minLength={register ? 8 : 1}
+            autoComplete={register ? 'new-password' : 'current-password'}
+            placeholder={register ? 'At least 8 characters' : 'Enter your password'}
+          />
+        </label>
+        {message && (
+          <p className="text-sea" role="status">
+            {message}
+          </p>
+        )}
+        <button disabled={pending} className="action py-3">
+          {pending ? 'Please wait…' : register ? 'Create account' : 'Sign in'}{' '}
+          <ArrowRight size={18} />
+        </button>
+      </form>
+      {!register && (
+        <button
+          className="link"
+          onClick={async () => {
+            const email = document.querySelector('input[name=email]').value.trim()
+            if (!email) return setMessage('Type your email address first, then press Forgot password.')
+            const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: location.origin })
+            setMessage(error ? error.message : 'If the account exists, a reset link has been emailed.')
+          }}
+        >
+          Forgot password?
+        </button>
+      )}
+      <button
+        className="link"
+        onClick={() => {
+          setMode(!register)
+          setMessage('')
+        }}
+      >
+        {register ? 'Already registered? Sign in' : 'New to DMEAS? Create an account'}
+      </button>
+      <div className="line flex-nowrap border-t border-edge pt-5 text-slate-500 text-xs">
+        <ShieldCheck size={19} className="shrink-0" />
+        Reporting here does not call emergency services.
+      </div>
+    </Welcome>
+  )
+}
+function Dashboard({ data, go, open }) {
+  const civil = data.me.role === 'civilian'
+  const stats = [
+    [
+      civil ? 'My reports' : 'Open incidents',
+      civil
+        ? data.reports.length
+        : data.reports.filter((i) => !['resolved', 'rejected'].includes(i.stage)).length,
+      FileText,
+      'bg-sky-50 text-sky-800',
+    ],
+    [
+      'Pending review',
+      data.reports.filter((i) => i.stage === 'pending').length,
+      Activity,
+      'bg-amber-50 text-amber-800',
+    ],
+    ['Active alerts', data.alerts.filter((a) => a.active).length, Bell, 'bg-rose-50 text-rose-700'],
+    [
+      'Open shelters',
+      data.shelters.filter((s) => s.kind === 'Shelter' && s.open && s.capacity > s.occupied).length,
+      House,
+      'bg-teal-50 text-teal-800',
+    ],
+  ]
+  return (
+    <div className="stack gap-5">
+      <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
+        {stats.map(([label, count, Icon, tone]) => (
+          <div className="panel p-4 sm:p-5 flex flex-col gap-2" key={label}>
+            <div className="line justify-between">
+              <span className="font-medium text-slate-600">{label}</span>
+              <span className={'p-2 rounded-lg hidden sm:inline ' + tone}>
+                <Icon size={18} />
+              </span>
+            </div>
+            <div className="text-3xl font-bold tracking-tight">{count}</div>
+          </div>
+        ))}
+      </div>
+      <div className="grid gap-5 xl:grid-cols-[1.55fr_1fr]">
+        <section className="panel p-4 stack">
+          <div className="line justify-between">
+            <h2>Area overview</h2>
+            <button className="link" onClick={() => go('map')}>
+              Open map ↗
+            </button>
+          </div>
+          <IncidentMap data={data} />
+        </section>
+        <section className="panel overflow-hidden">
+          <div className="line justify-between p-4">
+            <h2>Recent reports</h2>
+            <button className="link" onClick={() => go('reports')}>
+              View all
+            </button>
+          </div>
+          <ReportList items={data.reports.slice(0, 3)} open={open} />
+        </section>
+      </div>
+      {civil && (
+        <section className="panel pad line justify-between">
+          <div className="stack gap-1">
+            <h2>{data.place?.label || 'Set your alert location'}</h2>
+            <p className="quiet">
+              {data.place?.alerts
+                ? 'Nearby alerts enabled'
+                : 'Choose where to receive nearby alerts and find shelters.'}
+            </p>
+          </div>
+          <button className="soft" onClick={() => go('location')}>
+            <MapPin size={17} />
+            My location
+          </button>
+        </section>
+      )}
+    </div>
+  )
+}
+function Shell({ userId }) {
+  const [data, setData] = useState(null),
+    [page, setPage] = useState('home'),
+    [id, select] = useState(null)
+  const [error, fail] = useState(''),
+    [notice, tell] = useState(''),
+    [busy, setBusy] = useState(false)
+  const generation = useRef(0),
+    saving = useRef(false)
+  const refresh = useCallback(async () => {
+    const current = ++generation.current
+    try {
+      const result = await workspace()
+      if (current === generation.current) {
+        setData(result)
+        fail((old) => (old.startsWith('Connection lost.') ? '' : old))
+      }
+    } catch (e) {
+      if (current !== generation.current) return
+      if (e.message?.includes('suspended') || e.code === 'PGRST301') setData(null)
+      fail(
+        e.message?.includes('suspended')
+          ? e.message
+          : 'Connection lost. Check your setup or refresh. ' + (e.message || ''),
+      )
+    }
+  }, [])
+  useEffect(() => {
+    const tick = () => {
+      if (!document.hidden && !saving.current) refresh()
+    }
+    const t = setTimeout(tick, 0),
+      timer = setInterval(tick, 15000)
+    document.addEventListener('visibilitychange', tick)
+    return () => {
+      clearTimeout(t)
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', tick)
+      generation.current = 0
+    }
+  }, [refresh])
+  // A new inbox row signals an update. Re-fetch with the current user's permissions.
+  useEffect(() => {
+    if (data?.me.role !== 'civilian') return
+    const ch = db
+      .channel('inbox-' + userId)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'dmeas', table: 'inbox', filter: 'person=eq.' + userId },
+        () => {
+          if (!saving.current) refresh()
+          tell('A new area alert is available. Open Alerts to see the details.')
+        },
+      )
+      .subscribe()
+    return () => {
+      void db.removeChannel(ch)
+    }
+  }, [data?.me.role, userId, refresh])
+  useEffect(() => {
+    if (!notice) return
+    const t = setTimeout(() => tell(''), 4500)
+    return () => clearTimeout(t)
+  }, [notice])
+  function go(p) {
+    setPage(p)
+    fail('')
+    tell('')
+    window.scrollTo(0, 0)
+  }
+  function open(key) {
+    select(key)
+    go('incident')
+  }
+  async function run(fn, success, done) {
+    if (saving.current) return
+    saving.current = true
+    setBusy(true)
+    fail('')
+    tell('')
+    try {
+      await fn()
+      await refresh()
+      done?.()
+      tell(success)
+    } catch (e) {
+      fail(
+        e.code === '23505'
+          ? 'That record already exists or the team is busy. Refresh and try again.'
+          : e.message || 'Could not save. Please try again.',
+      )
+    } finally {
+      setBusy(false)
+      saving.current = false
+    }
+  }
+  const signOut = () => db.auth.signOut({ scope: 'local' })
+  if (!data)
+    return (
+      <Welcome>
+        <p role="status">{error || 'Opening your workspace…'}</p>
+        {error && (
+          <button
+            className="soft"
+            onClick={() => {
+              fail('')
+              refresh()
+            }}
+          >
+            Retry
+          </button>
+        )}
+        <button className="link" onClick={signOut}>
+          Sign out
+        </button>
+      </Welcome>
+    )
+  const role = data.me.role,
+    nav = navigation(role)
+  const current =
+    nav.includes(page) || page === 'incident' || (page === 'report' && role !== 'admin')
+      ? page
+      : 'home'
+  const Screen = {
+    home: Dashboard,
+    reports: Reports,
+    map: IncidentMap,
+    report: NewReport,
+    incident: Incident,
+    location: Location,
+    alerts: Alerts,
+    shelters: Shelters,
+    people: People,
+    analytics: Analytics,
+    logs: Audit,
+    teams: Teams,
+  }[current]
+  const unread = data.alerts.filter((a) => a.active && !a.seen).length
+  return (
+    <div className="min-h-dvh lg:grid lg:grid-cols-[235px_minmax(0,1fr)]">
+      <aside className="bg-ink text-white p-4 lg:p-5 lg:sticky top-0 lg:h-dvh flex flex-col lg:overflow-y-auto">
+        <div className="line justify-between">
+          <Brand />
+          <button aria-label="Sign out" className="lg:hidden p-2" onClick={signOut}>
+            <LogOut size={18} />
+          </button>
+        </div>
+        <div className="tag text-teal-200 mt-10 mb-4 hidden lg:block">
+          {role === 'admin' ? 'System admin' : role}
+        </div>
+        <label className="lg:hidden pt-3">
+          <span className="sr-only">Navigate</span>
+          <select
+            aria-label="Navigate"
+            value={['report', 'incident'].includes(current) ? 'reports' : current}
+            onChange={(e) => go(e.target.value)}
+          >
+            {nav.map((k) => (
+              <option key={k} value={k}>
+                {pages[k][0]}
+                {k === 'alerts' && role === 'civilian' && unread > 0 ? ' (' + unread + ')' : ''}
+              </option>
+            ))}
+          </select>
+        </label>
+        <nav className="hidden lg:grid gap-1">
+          {nav.map((k) => {
+            const [title, Icon] = pages[k]
+            const active =
+              k === current || (k === 'reports' && ['report', 'incident'].includes(current))
+            return (
+              <button
+                key={k}
+                onClick={() => go(k)}
+                className={
+                  'flex items-center gap-3 px-3 py-3 rounded-lg whitespace-nowrap text-left font-medium ' +
+                  (active ? 'bg-teal-300/15 text-teal-200' : 'hover:bg-white/10 text-slate-200')
+                }
+              >
+                <Icon size={18} />
+                {title}
+                {k === 'alerts' && role === 'civilian' && unread > 0 && (
+                  <span className="bg-rose-600 text-white rounded-full px-2 ml-auto">{unread}</span>
+                )}
+              </button>
+            )
+          })}
+        </nav>
+        <div className="hidden lg:grid mt-auto pt-8 gap-4">
+          <p className="text-xs text-slate-300">
+            In danger? Call 119, 1990 or 110.
+          </p>
+          <div className="border-t border-white/20 pt-4 line flex-nowrap">
+            <div className="mr-auto min-w-0">
+              <h3 className="truncate">{data.me.name}</h3>
+              <span className="text-xs text-teal-200">{readable(role)}</span>
+            </div>
+            <button aria-label="Sign out" onClick={signOut} title="Sign out">
+              <LogOut size={18} />
+            </button>
+          </div>
+        </div>
+      </aside>
+      <main className="p-4 sm:p-7 xl:p-10 w-full min-w-0 max-w-[1560px] mx-auto">
+        <header className="line justify-between mb-6 gap-4">
+          <div>
+            <div className="tag text-sea mb-2">{readable(role)} · Sri Lanka</div>
+            <h1>{pages[current][0]}</h1>
+          </div>
+          <div className="line">
+            <button
+              className="soft"
+              title="Refresh"
+              aria-label="Refresh"
+              onClick={() => {
+                fail('')
+                refresh()
+              }}
+            >
+              <RefreshCw size={18} />
+            </button>
+            {role !== 'admin' && current !== 'report' && (
+              <button className="action" onClick={() => go('report')}>
+                <Plus size={17} />
+                Report incident
+              </button>
+            )}
+          </div>
+        </header>
+        {(error || notice) && (
+          <button
+            className={
+              'sticky top-3 z-20 shadow-lg flex gap-2 rounded-xl mb-4 p-4 text-white text-left ' +
+              (error ? 'bg-rose-800' : 'bg-sea')
+            }
+            role="status"
+            onClick={() => {
+              tell('')
+              fail('')
+            }}
+          >
+            {error ? <CircleAlert className="shrink-0" size={20} /> : <CheckCircle size={20} />}
+            {error || notice} ×
+          </button>
+        )}
+        {role === 'civilian' && unread > 0 && current !== 'alerts' && (
+          <button
+            className="panel pad mb-4 w-full text-left font-semibold text-amber-900"
+            onClick={() => go('alerts')}
+          >
+            You have {unread} unread active alert(s). View alerts →
+          </button>
+        )}
+        {role !== 'civilian' && current === 'home' && <SosList />}
+        <Suspense fallback={<p>Loading charts…</p>}>
+          <Screen
+            key={current === 'incident' ? id : current}
+            {...{ data, go, open, run, busy, id, large: true }}
+          />
+        </Suspense>
+        {current === 'incident' && role !== 'admin' && <Assist key={id} report={id} />}
+        <p className="mt-5 text-xs text-slate-500 lg:hidden">
+          Reporting here does not call emergency services. In danger? Call 119.
+        </p>
+      </main>
+    </div>
+  )
+}
+
+export default function App() {
+  const [session, setSession] = useState(undefined)
+  useEffect(() => {
+    if (!db) return
+    const { data } = db.auth.onAuthStateChange((_, s) => setSession(s))
+    return () => data.subscription.unsubscribe()
+  }, [])
+  if (!db)
+    return (
+      <Welcome>
+        <h1>Connect Supabase</h1>
+        <p className="quiet">
+          Follow README.md to add your project URL and publishable key in .env.local, then restart
+          Vite.
+        </p>
+      </Welcome>
+    )
+  if (session === undefined) return <main className="p-8">Loading DMEAS…</main>
+  return session ? <Shell key={session.user.id} userId={session.user.id} /> : <Auth />
+}

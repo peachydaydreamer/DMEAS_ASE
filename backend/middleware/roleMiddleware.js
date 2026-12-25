@@ -1,18 +1,2 @@
-const authorizeRoles = (...allowedRoles) => {
-    return (req, res, next) => {
-
-        console.log("User role:", req.user?.role);
-        console.log("Allowed roles:", allowedRoles);
-
-        if (!req.user || !allowedRoles.includes(req.user.role)) {
-            return res.status(403).json({
-                success: false,
-                message: "Access denied. Insufficient permissions."
-            });
-        }
-
-        next();
-    };
-};
-
-module.exports = authorizeRoles;
+module.exports=(...roles)=>(req,res,next)=>roles.includes(req.user.role)
+  ?next():res.status(403).json({success:false,message:'This action requires a different role.'});
