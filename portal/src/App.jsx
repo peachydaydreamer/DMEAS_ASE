@@ -19,7 +19,9 @@ import {
   CheckCircle,
   CircleAlert,
   ClipboardCheck,
-MessageSquare
+  MessageSquare,
+  Award,
+  UserCircle,
 } from 'lucide-react'
 import { db, readable, workspace } from './api'
 import { Brand } from './ui'
@@ -27,6 +29,8 @@ import { Reports, ReportList, Incident, NewReport } from './Incidents'
 import { Location, Shelters, Teams, Alerts, People, Audit } from './Operations'
 import { ResponderHome, ResponderAssignments } from './Responder'
 import { Messages } from './Messages'
+import { Profile } from './Profile'
+import { Preparedness } from './Preparedness'
 import { IncidentMap } from './Geo'
 import { SosList, Assist } from './Help'
 const Analytics = lazy(() => import('./Analytics'))
@@ -46,13 +50,17 @@ const pages = {
   report: ['Report incident', Plus],
   incident: ['Incident details', FileText],
   messages: ['Messages', MessageSquare],
+  preparedness: ['Readiness Hub', Award],
+  profile: ['My profile', UserCircle],
 }
 function navigation(role) {
-  if (role === 'responder') return ['home', 'assignments', 'messages', 'map', 'shelters']
-  const items = ['home', 'reports', 'messages', 'map', 'alerts', 'shelters']
+  if (role === 'responder')
+    return ['home', 'assignments', 'messages', 'preparedness', 'map', 'shelters', 'profile']
+  const items = ['home', 'reports', 'messages', 'preparedness', 'map', 'alerts', 'shelters']
   if (role === 'civilian') items.push('location')
   else items.push('teams', 'analytics')
   if (role === 'admin') items.push('people', 'logs')
+  items.push('profile')
   return items
 }
 
@@ -453,6 +461,8 @@ function Shell({ userId }) {
     analytics: Analytics,
     logs: Audit,
     teams: Teams,
+    preparedness: Preparedness,
+    profile: Profile,
   }[current]
   const unread = data.alerts.filter((a) => a.active && !a.seen).length
   const roleLabel =
@@ -518,10 +528,15 @@ function Shell({ userId }) {
             In danger? Call 119, 1990 or 110.
           </p>
           <div className="border-t border-white/20 pt-4 line flex-nowrap">
-            <div className="mr-auto min-w-0">
+            <button
+              type="button"
+              onClick={() => go('profile')}
+              className="mr-auto min-w-0 text-left hover:opacity-85"
+              title="Open my profile"
+            >
               <h3 className="truncate">{data.me.name}</h3>
               <span className="text-xs text-teal-200">{readable(role)}</span>
-            </div>
+            </button>
             <button aria-label="Sign out" onClick={signOut} title="Sign out">
               <LogOut size={18} />
             </button>
@@ -578,11 +593,13 @@ function Shell({ userId }) {
             You have {unread} unread active alert(s). View alerts →
           </button>
         )}
-        {['authority', 'admin'].includes(role) && current === 'home' && <SosList />}
+        {['authority', 'admin'].includes(role) && (
+          <SosList data={data} open={open} refresh={refresh} />
+        )}
         <Suspense fallback={<p>Loading charts…</p>}>
           <Screen
             key={current === 'incident' ? id : current}
-            {...{ data, go, open, run, busy, id, large: true }}
+            {...{ data, go, open, run, busy, id, refresh, large: true }}
           />
         </Suspense>
         {current === 'incident' && ['civilian', 'authority'].includes(role) && (
