@@ -5,10 +5,17 @@
   --color-sea: #006d66;
   --color-paper: #f3f6f7;
   --color-edge: #dce5e8;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 @layer base {
+  html {
+    font-family: var(--font-sans);
+    scroll-behavior: smooth;
+  }
   body {
     @apply m-0 bg-paper text-ink text-sm antialiased;
+    padding-bottom: 5.5rem;
   }
   h1 {
     @apply text-2xl sm:text-3xl font-bold tracking-tight;
@@ -25,7 +32,7 @@
     @apply cursor-pointer;
   }
   button {
-    @apply transition-colors;
+    @apply transition-all duration-200;
   }
   button:disabled {
     @apply opacity-50 cursor-not-allowed;
@@ -39,7 +46,7 @@
   input:not([type='checkbox']),
   select,
   textarea {
-    @apply w-full min-w-0 bg-white rounded-lg px-3 py-2.5 text-base sm:text-sm font-normal border border-slate-300 text-ink;
+    @apply w-full min-w-0 bg-white rounded-lg px-3 py-2.5 text-base sm:text-sm font-normal border border-slate-300 text-ink min-h-11;
   }
   input[type='checkbox'] {
     @apply accent-sea size-4 shrink-0;
@@ -66,10 +73,10 @@
     @apply p-4 sm:p-6;
   }
   .action {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-sea px-4 py-2.5 text-sm font-semibold text-white hover:bg-teal-900;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-sea px-4 py-2.5 min-h-11 text-sm font-semibold text-white hover:bg-teal-900 active:scale-[0.98];
   }
   .soft {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-edge bg-white px-3 py-2 font-semibold text-ink hover:bg-teal-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-edge bg-white px-3 py-2 min-h-11 font-semibold text-ink hover:bg-teal-50 active:scale-[0.98];
   }
   .quiet {
     @apply text-sm leading-relaxed text-slate-600;
@@ -92,7 +99,77 @@
   .link {
     @apply font-semibold text-sea hover:underline underline-offset-4;
   }
+  .dmeas-glass-dark {
+    background: rgba(15, 23, 42, 0.76);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 12px 32px rgba(2, 6, 23, 0.34);
+  }
+  .dmeas-card-hover {
+    @apply transition-all duration-300 ease-out hover:-translate-y-1.5 hover:shadow-xl;
+  }
 }
+
+/* Smooth spring popup, modal, radar, and scroll-reveal animations */
+@keyframes dmeas-pop-in {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes dmeas-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes dmeas-radar-pulse {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.75;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+.dmeas-pop {
+  animation: dmeas-pop-in 0.38s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+.dmeas-backdrop {
+  animation: dmeas-fade-in 0.22s ease-out both;
+}
+.dmeas-radar-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: dmeas-radar-pulse 2.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+.dmeas-reveal {
+  opacity: 0;
+  transform: translateY(20px);
+  transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.dmeas-reveal-visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dmeas-pop,
+  .dmeas-backdrop,
+  .dmeas-radar-ring {
+    animation: none !important;
+  }
+  .dmeas-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}
+
 .leaflet-container {
   font-family: inherit;
   background: #e8f0f1;
@@ -105,7 +182,3 @@
   overflow-wrap: anywhere;
   max-width: 235px;
 }
-
-/* Easier reading and tapping for older users */
-html { font-size: 112.5%; }
-button, input:not([type='checkbox']), select { min-height: 48px; }

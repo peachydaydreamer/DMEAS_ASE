@@ -106,7 +106,7 @@ export default function Help() {
     return () => window.removeEventListener('keydown', onKey)
   }, [view])
 
-  function emergency() {
+  const emergency = useCallback(() => {
     show('sos')
     say('')
     setSentInfo(null)
@@ -122,7 +122,12 @@ export default function Help() {
       () => setGps('none'),
       { timeout: 8000, enableHighAccuracy: true },
     )
-  }
+  }, [])
+
+  useEffect(() => {
+    window.addEventListener('dmeas:open-sos', emergency)
+    return () => window.removeEventListener('dmeas:open-sos', emergency)
+  }, [emergency])
 
   async function send(e) {
     e.preventDefault()
@@ -168,13 +173,13 @@ export default function Help() {
             setSentInfo(null)
             show('help')
           }}
-          className="pointer-events-auto rounded-full bg-ink text-white text-base sm:text-lg font-semibold px-4 sm:px-5 py-3 border-2 border-white shadow-lg whitespace-nowrap"
+          className="pointer-events-auto rounded-full bg-slate-900/90 backdrop-blur-md text-white text-sm sm:text-base font-semibold px-4 sm:px-5 h-12 border border-white/25 shadow-lg hover:scale-105 active:scale-95 whitespace-nowrap"
         >
           ❓ {t('Help')}
         </button>
         <button
           onClick={emergency}
-          className="pointer-events-auto rounded-full bg-rose-700 text-white text-base sm:text-xl font-bold px-4 sm:px-6 py-3 sm:py-4 shadow-lg whitespace-nowrap"
+          className="pointer-events-auto rounded-full bg-rose-600 hover:bg-rose-700 text-white text-sm sm:text-lg font-bold px-5 sm:px-6 h-12 sm:h-13 shadow-[0_8px_28px_rgba(225,29,72,0.45)] hover:scale-105 active:scale-95 whitespace-nowrap"
         >
           🆘 {t('Emergency')}
         </button>
@@ -187,9 +192,9 @@ export default function Help() {
           onClick={(e) => {
             if (e.target === e.currentTarget) show('')
           }}
-          className="fixed inset-0 z-[3000] bg-black/60 grid place-items-center p-3"
+          className="dmeas-backdrop fixed inset-0 z-[3000] bg-slate-950/65 backdrop-blur-sm grid place-items-center p-3"
         >
-          <div className="bg-white text-ink rounded-xl p-5 w-full max-w-md max-h-[92dvh] overflow-auto stack gap-3 text-lg">
+          <div className="dmeas-pop bg-white text-ink rounded-2xl p-5 w-full max-w-md max-h-[92dvh] overflow-auto stack gap-3 text-base shadow-2xl border border-slate-200">
             <div className="line justify-between">
               <div className="line" role="group" aria-label="Language">
                 {['English', 'සිංහල', 'தமிழ்'].map((n, i) => (
