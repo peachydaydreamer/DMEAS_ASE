@@ -14,7 +14,10 @@ import {
   RefreshCw,
   Plus,
   Truck,
+  ArrowLeft,
   ArrowRight,
+  BookOpen,
+  KeyRound,
   Activity,
   CheckCircle,
   CircleAlert,
@@ -35,6 +38,7 @@ import { Messages } from './Messages'
 import { Profile } from './Profile'
 import { IncidentMap } from './Geo'
 import { SosList, Assist } from './Help'
+import { PublicPortal, SafetyGuidelines } from './PublicPortal'
 const Analytics = lazy(() => import('./Analytics'))
 const Preparedness = lazy(() =>
   import('./Preparedness').then((m) => ({ default: m.Preparedness })),
@@ -57,6 +61,7 @@ const pages = {
   logs: ['Activity log', History],
   report: ['Report incident', Plus],
   incident: ['Incident details', FileText],
+  safety: ['Safety guide', BookOpen],
 }
 function navigation(role) {
   if (role === 'responder')
@@ -138,21 +143,55 @@ function Welcome({ children }) {
     </main>
   )
 }
-function Auth() {
-  const [register, setMode] = useState(false),
+function Auth({ initialMode = 'signin', onBack }) {
+  const [mode, setMode] = useState(initialMode),
     [pending, setPending] = useState(false),
-    [message, setMessage] = useState('')
+    [message, setMessage] = useState(''),
+    [isError, setIsError] = useState(false)
+
+  const register = mode === 'register'
+  const forgot = mode === 'forgot'
+
   async function send(e) {
     e.preventDefault()
     const f = new FormData(e.currentTarget),
-      email = f.get('email').trim(),
+      email = String(f.get('email') || '').trim(),
       password = String(f.get('password') || '')
-      if (register && (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password))) {
+
+    if (forgot) {
+      if (!email) {
+        setIsError(true)
+        setMessage('Enter the email address linked to your DMEAS account.')
+        return
+      }
+      setPending(true)
+      setMessage('')
+      setIsError(false)
+      try {
+        const { error } = await db.auth.resetPasswordForEmail(email, {
+          redirectTo: window.location.origin,
+        })
+        if (error) throw error
+        setMessage(
+          'Password reset link sent! Check your email inbox (and Spam/Junk folder), then open the link to set a new password.',
+        )
+      } catch (err) {
+        setIsError(true)
+        setMessage(err.message)
+      } finally {
+        setPending(false)
+      }
+      return
+    }
+
+    if (register && (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password))) {
+      setIsError(true)
       setMessage('Use at least 8 characters with both letters and numbers.')
       return
     }
     setPending(true)
     setMessage('')
+    setIsError(false)
     try {
       const { data, error } = register
         ? await db.auth.signUp({
@@ -166,24 +205,42 @@ function Auth() {
         : await db.auth.signInWithPassword({ email, password })
       if (error) throw error
       if (!data.session) {
-        setMode(false)
+        setMode('signin')
         setMessage('Check your email for the confirmation link, then sign in.')
       }
-      } catch (err) {
+    } catch (err) {
+      setIsError(true)
       setMessage(err.message)
     } finally {
       setPending(false)
     }
   }
+
   return (
     <Welcome>
+      {onBack && (
+        <button
+          type="button"
+          onClick={onBack}
+          className="link line justify-self-start text-sm -mb-2"
+        >
+          <ArrowLeft size={16} />
+          Back to public portal
+        </button>
+      )}
       <div>
-        <h1>{register ? 'Create an account' : 'Sign in'}</h1>
+        <h1>
+          {forgot ? 'Reset your password' : register ? 'Create an account' : 'Sign in'}
+        </h1>
         <p className="quiet mt-2">
-          {register ? 'New members join as civilians.' : 'Use your DMEAS email and password.'}
+          {forgot
+            ? 'Enter your account email and we will send you a secure password recovery link.'
+            : register
+              ? 'New members join as civilians.'
+              : 'Use your DMEAS email and password.'}
         </p>
       </div>
-      <form onSubmit={send} className="stack gap-5" key={String(register)}>
+      <form onSubmit={send} className="stack gap-5" key={mode}>
         {register && (
           <label>
             Full name
@@ -206,55 +263,176 @@ function Auth() {
             placeholder="you@example.com"
           />
         </label>
-        <label>
-          Password
-          <input
-            type="password"
-            name="password"
-            required
-            minLength={register ? 8 : 1}
-            autoComplete={register ? 'new-password' : 'current-password'}
-            placeholder={
-              register ? 'At least 8 characters (letters + numbers)' : 'Enter your password'
-            }
-          />
-        </label>
+        {!forgot && (
+          <label>
+            Password
+            <input
+              type="password"
+              name="password"
+              required
+              minLength={register ? 8 : 1}
+              autoComplete={register ? 'new-password' : 'current-password'}
+              placeholder={
+                register ? 'At least 8 characters (letters + numbers)' : 'Enter your password'
+              }
+            />
+          </label>
+        )}
         {message && (
-          <p className="text-sea" role="status">
+          <p
+            role="status"
+            className={
+              'rounded-xl p-3 text-sm border ' +
+              (isError
+                ? 'bg-rose-50 border-rose-200 text-rose-900'
+                : 'bg-teal-50 border-teal-200 text-teal-950')
+            }
+          >
             {message}
           </p>
         )}
         <button disabled={pending} className="action py-3">
-          {pending ? 'Please wait…' : register ? 'Create account' : 'Sign in'}{' '}
+          {pending
+            ? 'Please wait…'
+            : forgot
+              ? 'Send reset link'
+              : register
+                ? 'Create account'
+                : 'Sign in'}{' '}
           <ArrowRight size={18} />
         </button>
       </form>
-      {!register && (
+      {mode === 'signin' && (
         <button
-          className="link"
-          onClick={async () => {
-            const email = document.querySelector('input[name=email]').value.trim()
-            if (!email) return setMessage('Type your email address first, then press Forgot password.')
-            const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: location.origin })
-            setMessage(error ? error.message : 'If the account exists, a reset link has been emailed.')
+          type="button"
+          className="link justify-self-start"
+          onClick={() => {
+            setMode('forgot')
+            setMessage('')
+            setIsError(false)
           }}
-           >
+        >
           Forgot password?
         </button>
       )}
       <button
-        className="link"
+        type="button"
+        className="link justify-self-start"
         onClick={() => {
-          setMode(!register)
+          setMode(mode === 'signin' ? 'register' : 'signin')
           setMessage('')
+          setIsError(false)
         }}
       >
-        {register ? 'Already registered? Sign in' : 'New to DMEAS? Create an account'}
+        {mode === 'signin' ? 'New to DMEAS? Create an account' : 'Back to sign in'}
       </button>
       <div className="line flex-nowrap border-t border-edge pt-5 text-slate-500 text-xs">
         <ShieldCheck size={19} className="shrink-0" />
         Reporting here does not call emergency services.
       </div>
+    </Welcome>
+  )
+}
+
+function ResetPassword({ onDone }) {
+  const [pending, setPending] = useState(false)
+  const [message, setMessage] = useState('')
+  const [isError, setIsError] = useState(false)
+
+  async function save(e) {
+    e.preventDefault()
+    const f = new FormData(e.currentTarget)
+    const password = String(f.get('password') || '')
+    const confirm = String(f.get('confirm') || '')
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+      setIsError(true)
+      setMessage('Use at least 8 characters with both letters and numbers.')
+      return
+    }
+    if (password !== confirm) {
+      setIsError(true)
+      setMessage('Passwords do not match. Please type the same password twice.')
+      return
+    }
+    setPending(true)
+    setMessage('')
+    setIsError(false)
+    try {
+      const { error } = await db.auth.updateUser({ password })
+      if (error) throw error
+      void db.rpc('dmeas_log_auth', { p_event: 'password_change' }).then(
+        () => {},
+        () => {},
+      )
+      if (window.location.hash) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search)
+      }
+      setMessage('Password updated successfully! Opening your DMEAS workspace…')
+      setTimeout(onDone, 900)
+    } catch (err) {
+      setIsError(true)
+      setMessage(err.message)
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <Welcome>
+      <div className="stack gap-2">
+        <span className="inline-flex items-center gap-2 self-start rounded-full bg-teal-50 border border-teal-200 px-3 py-1 text-xs font-semibold text-sea">
+          <KeyRound size={14} />
+          Password recovery verified
+        </span>
+        <h1>Choose a new password</h1>
+        <p className="quiet">
+          Enter a new password for your DMEAS account (minimum 8 characters with letters and
+          numbers).
+        </p>
+      </div>
+      <form onSubmit={save} className="stack gap-4">
+        <label>
+          New password
+          <input
+            type="password"
+            name="password"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            placeholder="At least 8 characters (letters + numbers)"
+          />
+        </label>
+        <label>
+          Confirm new password
+          <input
+            type="password"
+            name="confirm"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            placeholder="Re-enter your new password"
+          />
+        </label>
+        {message && (
+          <p
+            role="status"
+            className={
+              'rounded-xl p-3 text-sm border ' +
+              (isError
+                ? 'bg-rose-50 border-rose-200 text-rose-900'
+                : 'bg-teal-50 border-teal-200 text-teal-950')
+            }
+          >
+            {message}
+          </p>
+        )}
+        <button disabled={pending} className="action py-3">
+          {pending ? 'Updating password…' : 'Save new password'} <ArrowRight size={18} />
+        </button>
+      </form>
+      <button type="button" className="link justify-self-start" onClick={onDone}>
+        Skip and continue to workspace
+      </button>
     </Welcome>
   )
 }
@@ -598,6 +776,7 @@ function Shell({ userId }) {
     analytics: Analytics,
     logs: Audit,
     teams: Teams,
+    safety: SafetyGuidelines,
   }[current]
   const unread = data.alerts.filter((a) => a.active && !a.seen).length
   const roleLabel =
@@ -785,9 +964,22 @@ function Shell({ userId }) {
 }
 export default function App() {
   const [session, setSession] = useState(undefined)
+  const [authMode, setAuthMode] = useState('')
+  const [recovering, setRecovering] = useState(() =>
+    typeof window !== 'undefined' && window.location.hash.includes('type=recovery'),
+  )
   useEffect(() => {
     if (!db) return
-    const { data } = db.auth.onAuthStateChange((_, s) => setSession(s))
+    const { data } = db.auth.onAuthStateChange((event, s) => {
+      setSession(s)
+      if (event === 'PASSWORD_RECOVERY') {
+        setRecovering(true)
+      } else if (event === 'SIGNED_IN') {
+        setAuthMode('')
+      } else if (event === 'SIGNED_OUT') {
+        setRecovering(false)
+      }
+    })
     return () => data.subscription.unsubscribe()
   }, [])
   if (!db)
@@ -801,5 +993,8 @@ export default function App() {
       </Welcome>
     )
   if (session === undefined) return <main className="p-8">Loading DMEAS…</main>
-  return session ? <Shell key={session.user.id} userId={session.user.id} /> : <Auth />
+  if (session && recovering) return <ResetPassword onDone={() => setRecovering(false)} />
+  if (session) return <Shell key={session.user.id} userId={session.user.id} />
+  if (authMode) return <Auth initialMode={authMode} onBack={() => setAuthMode('')} />
+  return <PublicPortal onAuth={(mode) => setAuthMode(mode)} />
 }

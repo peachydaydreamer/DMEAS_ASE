@@ -49,13 +49,19 @@ const L = {
     'වාර්තාව යැවූ පසු නිලධාරියෙක් ඔබට අමතා තහවුරු කර මුදාගැනීමේ කණ්ඩායම එවනු ඇත. ක්ෂණික ජීවිත අවදානමක් නම් 119 අමතන්න.',
     'அறிக்கை அனுப்பிய பிறகு அதிகாரி உங்களை அழைத்து உறுதிசெய்து மீட்புக் குழுவை அனுப்புவார். உடனடி உயிருக்கு ஆபத்து என்றால் 119 ஐ அழைக்கவும்.',
   ],
-  h1: ['හදිසියකදී: හදිසි අවස්ථාව බොත්තම ඔබන්න.', 'அவசரநிலையில், சிவப்பு அவசர பொத்தானை (Emergency button) அழுத்தவும்.'],
-  h2: ['සිදුවීම තෝරා, දුරකථන අංකය ලියා, යවන්න.', 'என்ன நடக்கிறது என்பதைத் தெரிவு செய்து, உங்கள் இடம் மற்றும் தொலைபேசி இலக்கத்தை உள்ளிட்டு அனுப்பவும்.'],
+  h1: [
+    'හදිසියකදී: හදිසි අවස්ථාව බොත්තම ඔබන්න.',
+    'அவசரநிலையில், சிவப்பு அவசர பொத்தானை (Emergency button) அழுத்தவும்.',
+  ],
+  h2: [
+    'සිදුවීම තෝරා, දුරකථන අංකය ලියා, යවන්න.',
+    'என்ன நடக்கிறது என்பதைத் தெரிவு செய்து, உங்கள் இடம் மற்றும் தொலைபேசி இலக்கத்தை உள்ளிட்டு அனுப்பவும்.',
+  ],
   h3: [
     'ගිණුමක් සමඟ ඔබට වාර්තා බලා නිලධාරීන්ට පණිවිඩ යැවිය හැක.',
     'ஒரு கணக்கு (Account) இருந்தால், உங்கள் முறைப்பாடுகளைப் பின்தொடரவும் அதிகாரிகளுக்குச் செய்தி அனுப்பவும் முடியும்.',
   ],
-  }
+}
 
 const EN = {
   pick_type: 'Please select what is happening in Step 1 before sending.',
@@ -88,14 +94,9 @@ export default function Help() {
   const [msg, say] = useState('')
   const [sentInfo, setSentInfo] = useState(null)
   const [busy, wait] = useState(false)
-  
+
   const t = (k) => (lang ? L[k]?.[lang - 1] || EN[k] || k : EN[k] || k)
-  
-  useEffect(() => {
-    const sub = db?.auth.onAuthStateChange((e) => e === 'PASSWORD_RECOVERY' && show('password'))
-    return () => sub?.data.subscription.unsubscribe()
-  }, [])
-  
+
   useEffect(() => {
     if (!view) return
     const onKey = (e) => {
@@ -158,15 +159,6 @@ export default function Help() {
     }
   }
 
-  async function password(e) {
-    e.preventDefault()
-    if (!db) return say('Not connected.')
-    const { error } = await db.auth.updateUser({
-      password: new FormData(e.currentTarget).get('password'),
-    })
-    say(error ? error.message : '✅ Password changed')
-  }
-
   return (
     <>
       <div className="fixed inset-x-3 bottom-3 z-[2000] flex items-center justify-between gap-2 pointer-events-none">
@@ -227,17 +219,6 @@ export default function Help() {
                   ))}
                 </ol>
               </>
-            )}
-            {view === 'password' && (
-              <form onSubmit={password} className="stack">
-                <h2 id="dmeas-help-title">New password</h2>
-                <label>
-                                    New password
-                  <input type="password" name="password" minLength={8} required />
-                </label>
-                <button className="action">Change password</button>
-                <p role="alert">{msg}</p>
-              </form>
             )}
             {view === 'sos' &&
               (sentInfo ? (
@@ -380,7 +361,11 @@ function SosMedia({ file }) {
         (/\.(mp4|webm)$/i.test(file) ? (
           <video controls src={url} className="max-h-72 rounded-lg" />
         ) : (
-          <img alt="Emergency SOS evidence" src={url} className="max-h-72 object-contain rounded-lg" />
+          <img
+            alt="Emergency SOS evidence"
+            src={url}
+            className="max-h-72 object-contain rounded-lg"
+          />
         ))}
     </div>
   )
@@ -395,9 +380,9 @@ export function SosList({ data, open, refresh }) {
   const [confirming, setConfirming] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  
+
   const isAuthority = data?.me?.role === 'authority'
-  
+
   const load = useCallback(async (done = null) => {
     if (!db) return
     const { data: res, error: err } = await db.rpc('dmeas_sos_list', { done })
@@ -437,7 +422,7 @@ export function SosList({ data, open, refresh }) {
     if (err) {
       setError(err.message)
       return
-    }  
+    }
     setConfirming(null)
     await load()
     await refresh?.()
@@ -445,12 +430,13 @@ export function SosList({ data, open, refresh }) {
   }
 
   if (!rows.length) return null
-  
+
   return (
     <section className="panel pad stack mb-4 border-2 border-rose-700 bg-rose-50/40">
       <div className="line justify-between">
         <h2 className="text-rose-900">
-          🆘 Incoming Emergency SOS Alerts ({rows.length}) — Call to confirm & forward to department
+          🆘 Incoming Emergency SOS Alerts ({rows.length}) — Call to confirm &amp; forward to
+          department
         </h2>
       </div>
       {error && (
@@ -520,7 +506,7 @@ export function SosList({ data, open, refresh }) {
               )}
             </div>
             {isAuthority && r.evidence && <SosMedia file={r.evidence} />}
-            
+
             {isAuthority && isOpen && (
               <form
                 onSubmit={(e) => confirmAndForward(e, r)}
@@ -536,7 +522,7 @@ export function SosList({ data, open, refresh }) {
                       maxLength={80}
                       placeholder="e.g. Colombo"
                     />
-                    </label>
+                  </label>
                   <label>
                     Confirmed location / landmark
                     <input
@@ -567,7 +553,7 @@ export function SosList({ data, open, refresh }) {
                       </option>
                     ))}
                   </select>
-                </label>     
+                </label>
                 <div className="line">
                   <button className="action" disabled={busy}>
                     {busy ? 'Confirming…' : 'Confirm & forward to department'}
@@ -580,7 +566,7 @@ export function SosList({ data, open, refresh }) {
                   >
                     Cancel
                   </button>
-                   </div>
+                </div>
               </form>
             )}
           </div>
@@ -610,7 +596,7 @@ export function Assist({ report }) {
       clearTimeout(first)
       clearInterval(timer)
     }
-    }, [load])
+  }, [load])
   async function send(e) {
     e.preventDefault()
     const form = e.currentTarget
