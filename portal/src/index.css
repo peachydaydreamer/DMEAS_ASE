@@ -99,19 +99,26 @@
   .link {
     @apply font-semibold text-sea hover:underline underline-offset-4;
   }
-  .dmeas-glass-dark {
-    background: rgba(15, 23, 42, 0.76);
-    backdrop-filter: blur(20px) saturate(160%);
-    -webkit-backdrop-filter: blur(20px) saturate(160%);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    box-shadow: 0 12px 32px rgba(2, 6, 23, 0.34);
+  .dmeas-glass-pill {
+    background: rgba(255, 253, 249, 0.82);
+    backdrop-filter: blur(22px) saturate(180%);
+    -webkit-backdrop-filter: blur(22px) saturate(180%);
+    border: 1px solid rgba(6, 78, 73, 0.12);
+    box-shadow: 0 12px 36px rgba(6, 59, 55, 0.1), 0 1px 0 rgba(255, 255, 255, 0.85) inset;
   }
-  .dmeas-card-hover {
-    @apply transition-all duration-300 ease-out hover:-translate-y-1.5 hover:shadow-xl;
+  .dmeas-glass-emerald {
+    background: rgba(6, 59, 55, 0.88);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    border: 1px solid rgba(94, 234, 212, 0.18);
+    box-shadow: 0 14px 36px rgba(4, 38, 36, 0.28);
+  }
+  .dmeas-bento {
+    @apply transition-all duration-300 ease-out hover:-translate-y-1 hover:shadow-[0_18px_40px_rgba(6,59,55,0.09)];
   }
 }
 
-/* Smooth spring popup, modal, radar, and scroll-reveal animations */
+/* Smooth spring popup, modal, live pulse, and scroll-reveal animations */
 @keyframes dmeas-pop-in {
   0% {
     opacity: 0;
@@ -126,13 +133,13 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
-@keyframes dmeas-radar-pulse {
+@keyframes dmeas-live-ring {
   0% {
-    transform: scale(0.5);
+    transform: scale(0.8);
     opacity: 0.75;
   }
   100% {
-    transform: scale(2.1);
+    transform: scale(2.3);
     opacity: 0;
   }
 }
@@ -142,15 +149,13 @@
 .dmeas-backdrop {
   animation: dmeas-fade-in 0.22s ease-out both;
 }
-.dmeas-radar-ring {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: dmeas-radar-pulse 2.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+.dmeas-live-ring {
+  animation: dmeas-live-ring 2.2s cubic-bezier(0, 0, 0.2, 1) infinite;
 }
 .dmeas-reveal {
   opacity: 0;
-  transform: translateY(20px);
-  transition: opacity 0.6s cubic-bezier(0.16, 1, 0.3, 1), transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translateY(18px);
+  transition: opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1), transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
 }
 .dmeas-reveal-visible {
   opacity: 1;
@@ -160,7 +165,7 @@
 @media (prefers-reduced-motion: reduce) {
   .dmeas-pop,
   .dmeas-backdrop,
-  .dmeas-radar-ring {
+  .dmeas-live-ring {
     animation: none !important;
   }
   .dmeas-reveal {

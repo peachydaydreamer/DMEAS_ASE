@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  AlertTriangle,
   ArrowRight,
   ArrowUp,
   Bell,
@@ -10,6 +9,7 @@ import {
   Compass,
   Flame,
   HeartPulse,
+  Landmark,
   LogIn,
   Map as MapIcon,
   MapPin,
@@ -20,6 +20,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Siren,
+  Sparkles,
   XCircle,
 } from 'lucide-react'
 import { db, when } from './api'
@@ -36,43 +37,61 @@ const EMPTY_FEED = {
   place: null,
 }
 
-const AGENCIES = [
+const HOTLINES = [
+  { label: 'Police', number: '119', accent: 'text-sky-700 bg-sky-50 border-sky-200/80' },
+  { label: 'Fire & Rescue', number: '110', accent: 'text-rose-700 bg-rose-50 border-rose-200/80' },
+  { label: 'Suwa Seriya', number: '1990', accent: 'text-emerald-700 bg-emerald-50 border-emerald-200/80' },
+  { label: 'DMC Hotline', number: '117', accent: 'text-amber-800 bg-amber-50 border-amber-200/80' },
+]
+
+const DEPT_PORTALS = [
   {
-    name: 'Sri Lanka Police',
-    number: '119',
-    desc: 'Traffic control, perimeter security, missing persons, and rapid emergency response.',
+    name: 'Police Department',
+    code: '119',
+    tel: '119',
+    role: 'Road accidents, crowd safety & perimeter control',
     Icon: Shield,
-    card: 'bg-[#f1f5ff] border-[#dbe6ff]',
-    iconColor: 'text-blue-600',
-    linkColor: 'text-blue-700',
+    badge: 'bg-sky-100/80 text-sky-800',
   },
   {
-    name: 'Fire & Rescue',
-    number: '110',
-    desc: 'Urban search & rescue, structural fires, trapped casualties, and hazmat containment.',
+    name: 'Fire & Rescue Service',
+    code: '110',
+    tel: '110',
+    role: 'Fires, urban search & rescue, hazmat containment',
     Icon: Flame,
-    card: 'bg-[#fff2f3] border-[#ffdce0]',
-    iconColor: 'text-rose-600',
-    linkColor: 'text-rose-700',
+    badge: 'bg-rose-100/80 text-rose-800',
   },
   {
-    name: 'Medical & 1990',
-    number: '1990',
-    desc: 'Free nationwide Suwa Seriya ambulance dispatch and hospital trauma readiness.',
+    name: 'Hospital & Ambulance',
+    code: '1990',
+    tel: '1990',
+    role: 'Medical dispatch, trauma readiness & triage',
     Icon: HeartPulse,
-    card: 'bg-[#eefcf5] border-[#ccf2df]',
-    iconColor: 'text-emerald-600',
-    linkColor: 'text-emerald-700',
+    badge: 'bg-emerald-100/80 text-emerald-800',
   },
   {
-    name: 'Local Govt & DMC',
-    number: '117',
-    desc: 'Evacuation shelters, disaster relief coordination, road clearance, and district warnings.',
-    Icon: Building2,
-    card: 'bg-[#fff7ec] border-[#fde4c4]',
-    iconColor: 'text-amber-600',
-    linkColor: 'text-amber-700',
+    name: 'Local Government',
+    code: 'Civic',
+    tel: null,
+    role: 'Infrastructure clearance, roads & relief shelters',
+    Icon: Landmark,
+    badge: 'bg-amber-100/80 text-amber-900',
   },
+  {
+    name: 'Disaster Mgmt Centre',
+    code: '117',
+    tel: '117',
+    role: 'Floods, landslides, cyclones & islandwide alerts',
+    Icon: Building2,
+    badge: 'bg-teal-100/80 text-teal-900',
+  },
+]
+
+const WORKFLOW_STEPS = [
+  ['01', 'Report or SOS', 'GPS + media submitted'],
+  ['02', 'Authority Verifies', 'Auto-alerts nearby civilians'],
+  ['03', 'Dept Dispatches', '5 specialized portals assign units'],
+  ['04', 'Live Resolution', 'Responder GPS & public updates'],
 ]
 
 const SAFETY_GUIDES = [
@@ -315,7 +334,7 @@ function Reveal({ children, className = '' }) {
           io.disconnect()
         }
       },
-      { threshold: 0.1 },
+      { threshold: 0.08 },
     )
     io.observe(el)
     return () => io.disconnect()
@@ -359,15 +378,15 @@ export function SafetyGuidelines({ onSignIn }) {
 
   return (
     <div className="stack gap-6 dmeas-pop">
-      <section className="rounded-3xl bg-gradient-to-br from-[#0b1623] via-[#12263a] to-[#0d3b46] text-white p-6 sm:p-8 shadow-xl border border-white/10 stack gap-4">
-        <div className="inline-flex items-center gap-2 self-start rounded-full bg-white/10 backdrop-blur-md border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-teal-200">
+      <section className="rounded-[28px] bg-gradient-to-br from-[#063b37] via-[#094e48] to-[#0d675f] text-white p-6 sm:p-8 shadow-xl border border-teal-300/15 stack gap-4">
+        <div className="inline-flex items-center gap-2 self-start rounded-full bg-white/10 backdrop-blur-md border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-teal-100">
           <BookOpen size={14} />
           Sri Lanka Public Safety &amp; Preparedness Hub
         </div>
         <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight">
           Disaster Safety Guidelines
         </h1>
-        <p className="text-slate-300 max-w-2xl leading-relaxed">
+        <p className="text-teal-50/85 max-w-2xl leading-relaxed">
           Clear, step-by-step action plans for before, during, and after emergencies across Sri
           Lanka — always open with or without an account.
         </p>
@@ -392,8 +411,8 @@ export function SafetyGuidelines({ onSignIn }) {
                 className={
                   'inline-flex items-center gap-2 rounded-full px-4 h-10 text-sm font-semibold border backdrop-blur-md transition-all duration-200 ' +
                   (active
-                    ? 'bg-white text-slate-950 border-white shadow-lg scale-[1.03]'
-                    : 'bg-white/8 text-slate-200 border-white/15 hover:bg-white/16 hover:text-white')
+                    ? 'bg-[#fffdf8] text-[#063b37] border-white shadow-lg scale-[1.03]'
+                    : 'bg-white/10 text-teal-50 border-white/15 hover:bg-white/20 hover:text-white')
                 }
               >
                 <span>{g.emoji}</span>
@@ -406,13 +425,15 @@ export function SafetyGuidelines({ onSignIn }) {
 
       <section
         key={guide.id}
-        className="rounded-3xl border border-slate-200/80 bg-white shadow-sm p-5 sm:p-7 stack gap-5 dmeas-pop"
+        className="rounded-[28px] border border-[#063b37]/10 bg-white shadow-xs p-5 sm:p-7 stack gap-5 dmeas-pop"
       >
         <div className="line justify-between">
           <div>
             <div className="line">
               <span className="text-2xl">{guide.emoji}</span>
-              <h2 className="text-xl sm:text-2xl font-bold">{guide.title} Safety Guide</h2>
+              <h2 className="text-xl sm:text-2xl font-bold text-[#072826]">
+                {guide.title} Safety Guide
+              </h2>
             </div>
             <p className="quiet mt-1">{guide.summary}</p>
           </div>
@@ -423,7 +444,7 @@ export function SafetyGuidelines({ onSignIn }) {
         </div>
 
         <div
-          className="inline-flex flex-wrap gap-1.5 p-1.5 rounded-2xl bg-slate-100 border border-slate-200/80 self-start"
+          className="inline-flex flex-wrap gap-1.5 p-1.5 rounded-2xl bg-[#f4f1e8] border border-[#063b37]/10 self-start"
           role="tablist"
           aria-label="Emergency phase"
         >
@@ -441,8 +462,8 @@ export function SafetyGuidelines({ onSignIn }) {
               className={
                 'px-4 h-10 rounded-xl text-sm font-semibold transition-all duration-200 ' +
                 (phase === k
-                  ? 'bg-slate-900 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-950 hover:bg-white/80')
+                  ? 'bg-[#063b37] text-white shadow-sm'
+                  : 'text-slate-700 hover:text-[#063b37] hover:bg-white/80')
               }
             >
               {label}
@@ -454,9 +475,9 @@ export function SafetyGuidelines({ onSignIn }) {
           {guide[phase].map((step, i) => (
             <li
               key={step}
-              className="flex items-start gap-3 rounded-2xl border border-slate-200/70 bg-slate-50/70 p-4 transition-colors hover:bg-teal-50/40"
+              className="flex items-start gap-3 rounded-2xl border border-[#063b37]/10 bg-[#faf8f3] p-4 transition-colors hover:bg-teal-50/40"
             >
-              <span className="grid place-items-center size-7 rounded-full bg-sea text-white text-xs font-bold shrink-0 mt-0.5">
+              <span className="grid place-items-center size-7 rounded-full bg-[#063b37] text-white text-xs font-bold shrink-0 mt-0.5">
                 {i + 1}
               </span>
               <span className="leading-relaxed text-slate-800">{step}</span>
@@ -490,14 +511,14 @@ export function SafetyGuidelines({ onSignIn }) {
         </div>
       </section>
 
-      <section className="rounded-3xl border border-slate-200/80 bg-white shadow-sm p-5 sm:p-7 stack gap-4">
+      <section className="rounded-[28px] border border-[#063b37]/10 bg-white shadow-xs p-5 sm:p-7 stack gap-4">
         <div className="line justify-between">
           <div>
-            <h2>72-Hour Family Emergency Go-Bag Checklist</h2>
+            <h2 className="text-[#072826]">72-Hour Family Emergency Go-Bag Checklist</h2>
             <p className="quiet">Tick items as you pack — progress saves in your browser.</p>
           </div>
-          <span className="rounded-full bg-teal-50 border border-teal-200 px-3 py-1 text-xs font-bold text-sea">
-            {checked.length} / {GO_BAG_ITEMS.length} packed ({bagPct}%)
+          <span className="rounded-full bg-teal-50 border border-teal-200 px-3 py-1 font-mono text-xs font-bold text-[#063b37]">
+            {checked.length}/{GO_BAG_ITEMS.length} · {bagPct}%
           </span>
         </div>
         <progress className="w-full accent-sea" value={checked.length} max={GO_BAG_ITEMS.length} />
@@ -511,7 +532,7 @@ export function SafetyGuidelines({ onSignIn }) {
                   'tick rounded-xl border p-3 cursor-pointer transition-all duration-200 ' +
                   (done
                     ? 'border-teal-300 bg-teal-50/60'
-                    : 'border-slate-200 bg-white hover:border-teal-200 hover:bg-slate-50')
+                    : 'border-[#063b37]/10 bg-[#faf8f3] hover:border-teal-300 hover:bg-white')
                 }
               >
                 <input type="checkbox" checked={done} onChange={() => toggleItem(item)} />
@@ -523,13 +544,17 @@ export function SafetyGuidelines({ onSignIn }) {
           })}
         </div>
         {onSignIn && (
-          <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 line justify-between">
+          <div className="rounded-2xl bg-[#f6f4ee] border border-[#063b37]/10 p-4 line justify-between">
             <span className="text-sm text-slate-700">
               Sign in to unlock interactive readiness quizzes, badges, and personalized nearby
               alerts.
             </span>
-            <button type="button" className="action text-xs" onClick={onSignIn}>
-              Create free account <ArrowRight size={15} />
+            <button
+              type="button"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#063b37] hover:bg-[#094e48] text-white px-4 h-10 text-xs font-bold"
+              onClick={onSignIn}
+            >
+              Create free account <ArrowRight size={14} />
             </button>
           </div>
         )}
@@ -540,7 +565,7 @@ export function SafetyGuidelines({ onSignIn }) {
 
 export function PublicPortal({ onAuth }) {
   const [tab, setTab] = useState('home')
-  const [panelTab, setPanelTab] = useState('overview')
+  const [telemetryView, setTelemetryView] = useState('counts')
   const [feed, setFeed] = useState(EMPTY_FEED)
   const [loading, setLoading] = useState(true)
   const [feedError, setFeedError] = useState('')
@@ -619,6 +644,8 @@ export function PublicPortal({ onAuth }) {
     [feed.shelters],
   )
 
+  const freePct = totalCapacity ? Math.min(100, Math.round((freeSpaces / totalCapacity) * 100)) : 0
+
   const districtCounts = useMemo(() => {
     const counts = Object.create(null)
     for (const r of feed.reports) {
@@ -649,31 +676,36 @@ export function PublicPortal({ onAuth }) {
   ]
 
   return (
-    <div className="min-h-dvh bg-[#f5f7fb] text-slate-900">
-      {/* 3-Island Floating Dark Frosted-Glass Navigation Bar */}
+    <div className="min-h-dvh bg-[#f6f4ee] text-[#072826]">
+      {/* Single Unified Floating Frosted-Ivory Glass Pill Navigation Bar */}
       <header className="fixed top-3 sm:top-4 inset-x-0 z-40 px-3 sm:px-6 pointer-events-none">
-        <div className="mx-auto max-w-7xl flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5">
-          {/* Left Island: Brand */}
+        <div className="dmeas-glass-pill pointer-events-auto mx-auto max-w-5xl rounded-3xl lg:rounded-full px-3 sm:px-4 py-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2.5">
+          {/* Brand Emblem */}
           <button
             type="button"
             onClick={() => switchTab('home')}
-            className="dmeas-glass-dark pointer-events-auto rounded-2xl px-3.5 py-2 flex items-center gap-2.5 text-left text-white hover:scale-[1.02] active:scale-[0.98]"
+            className="flex items-center gap-2.5 text-left hover:opacity-90 active:scale-[0.98]"
           >
-            <span className="grid size-8 place-items-center rounded-xl bg-gradient-to-br from-teal-400 to-sky-500 text-slate-950 shadow-sm shrink-0">
-              <RadioTower size={17} />
+            <span className="grid size-9 place-items-center rounded-full bg-[#063b37] text-teal-200 shadow-sm shrink-0">
+              <RadioTower size={16} />
             </span>
-            <span className="leading-tight">
-              <span className="block font-extrabold text-sm tracking-tight">DMEAS</span>
-              <span className="hidden sm:block text-[11px] text-slate-300 font-medium">
-                Sri Lanka Alert Network
+            <span className="leading-none">
+              <span className="flex items-center gap-1.5 font-extrabold text-sm tracking-tight text-[#072826]">
+                DMEAS
+                <span className="rounded-md bg-teal-100/90 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#063b37]">
+                  LK
+                </span>
+              </span>
+              <span className="hidden sm:block text-[11px] text-slate-500 font-medium mt-0.5">
+                Emergency Alert Portal
               </span>
             </span>
           </button>
 
-          {/* Center Island: Glass Pill Navigation */}
+          {/* Center Segmented Pill Track */}
           <nav
             aria-label="Public portal navigation"
-            className="dmeas-glass-dark pointer-events-auto order-3 lg:order-2 w-full lg:w-auto rounded-full p-1.5 flex items-center justify-center gap-1 overflow-x-auto"
+            className="order-3 lg:order-2 w-full lg:w-auto rounded-full bg-[#063b37]/[0.055] p-1 flex items-center justify-center gap-1 overflow-x-auto"
           >
             {navItems.map(([key, label]) => {
               const active = tab === key
@@ -684,15 +716,20 @@ export function PublicPortal({ onAuth }) {
                   aria-current={active ? 'page' : undefined}
                   onClick={() => switchTab(key)}
                   className={
-                    'inline-flex items-center gap-1.5 rounded-full px-4 h-9 text-xs sm:text-[13px] font-semibold whitespace-nowrap transition-all duration-200 ' +
+                    'inline-flex items-center gap-1.5 rounded-full px-3.5 sm:px-4 h-8 text-xs sm:text-[13px] font-semibold whitespace-nowrap transition-all duration-200 ' +
                     (active
-                      ? 'bg-white/18 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.25)]'
-                      : 'text-slate-300 hover:text-white hover:bg-white/8')
+                      ? 'bg-[#063b37] text-white shadow-sm'
+                      : 'text-slate-700 hover:text-[#063b37] hover:bg-white/70')
                   }
                 >
                   {label}
                   {key === 'alerts' && feed.alerts.length > 0 && (
-                    <span className="rounded-full bg-rose-500 text-white px-1.5 py-0.5 text-[10px] font-bold leading-none">
+                    <span
+                      className={
+                        'rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none ' +
+                        (active ? 'bg-rose-500 text-white' : 'bg-rose-600 text-white')
+                      }
+                    >
                       {feed.alerts.length}
                     </span>
                   )}
@@ -701,617 +738,614 @@ export function PublicPortal({ onAuth }) {
             })}
           </nav>
 
-          {/* Right Island: Quick Emergency Report + Sign In + Alerts Bell */}
-          <div className="dmeas-glass-dark pointer-events-auto order-2 lg:order-3 rounded-full p-1.5 flex items-center gap-1.5">
+          {/* Right Quick Actions */}
+          <div className="order-2 lg:order-3 flex items-center gap-1.5">
             <button
               type="button"
               onClick={openEmergencyModal}
-              className="inline-flex items-center gap-1.5 rounded-full bg-rose-500 hover:bg-rose-600 text-white px-3.5 h-9 text-xs font-bold shadow-[0_0_18px_rgba(244,63,94,0.35)] hover:scale-[1.03] active:scale-[0.97] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white px-3.5 h-9 text-xs font-bold shadow-[0_6px_18px_rgba(225,29,72,0.28)] hover:scale-[1.03] active:scale-[0.97] whitespace-nowrap"
             >
-              <AlertTriangle size={14} />
-              <span className="hidden sm:inline">Report Disaster</span>
+              <Siren size={14} />
+              <span className="hidden sm:inline">Report SOS</span>
               <span className="sm:hidden">SOS</span>
             </button>
             <button
               type="button"
               onClick={() => onAuth('signin')}
-              className="inline-flex items-center gap-1.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white px-3.5 h-9 text-xs font-semibold whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#063b37]/[0.08] hover:bg-[#063b37] text-[#063b37] hover:text-white px-3.5 h-9 text-xs font-bold whitespace-nowrap"
             >
               <LogIn size={13} />
               Sign In
-            </button>
-            <button
-              type="button"
-              onClick={() => switchTab('alerts')}
-              aria-label="View active disaster alerts"
-              title="Active disaster alerts"
-              className="relative grid place-items-center size-9 rounded-full text-slate-200 hover:bg-white/12 hover:text-white"
-            >
-              <Bell size={15} />
-              {feed.alerts.length > 0 && (
-                <span className="absolute top-1.5 right-1.5 size-2 rounded-full bg-rose-500" />
-              )}
             </button>
           </div>
         </div>
       </header>
 
-      {/* TAB 1: FULL-BLEED CINEMATIC HOME */}
+      {/* TAB 1: WARM IVORY CENTERED HERO + ASYMMETRIC LIVE BENTO GRID */}
       {tab === 'home' && (
         <div key="home" className="dmeas-pop">
-          {/* Full-Bleed Dark Atmospheric Hero */}
-          <section className="relative overflow-hidden bg-[#09121e] text-white pt-32 sm:pt-36 lg:pt-28 pb-16 sm:pb-20 px-4 sm:px-8 min-h-[85vh] flex flex-col justify-center">
-            {/* Layered Atmospheric Twilight Background + Sri Lanka Highland Silhouette */}
+          {/* Daylight Atmospheric Emerald-Ivory Centered Hero */}
+          <section className="relative overflow-hidden pt-32 sm:pt-36 lg:pt-32 pb-12 sm:pb-16 px-4 sm:px-8">
+            {/* Soft Emerald-Mint & Warm Gold Daylight Mesh + Topographic Contours */}
             <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-              <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_20%_25%,rgba(14,116,144,0.28),transparent_55%),radial-gradient(ellipse_at_85%_20%,rgba(56,189,248,0.14),transparent_45%),radial-gradient(ellipse_at_50%_100%,rgba(15,23,42,0.95),transparent_65%)]" />
+              <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_0%,rgba(13,148,136,0.14),transparent_60%),radial-gradient(ellipse_at_85%_30%,rgba(217,119,6,0.09),transparent_48%),radial-gradient(ellipse_at_15%_40%,rgba(6,78,73,0.08),transparent_52%)]" />
               <svg
-                className="absolute inset-0 w-full h-full opacity-25"
-                viewBox="0 0 1440 720"
-                preserveAspectRatio="xMidYMax slice"
+                className="absolute inset-0 w-full h-full opacity-[0.07]"
+                viewBox="0 0 1440 520"
+                preserveAspectRatio="xMidYMid slice"
                 fill="none"
               >
-                <circle cx="880" cy="240" r="140" stroke="#38bdf8" strokeOpacity="0.22" />
-                <circle cx="880" cy="240" r="240" stroke="#2dd4bf" strokeOpacity="0.14" strokeDasharray="4 6" />
-                <circle cx="880" cy="240" r="350" stroke="#38bdf8" strokeOpacity="0.08" />
                 <path
-                  d="M0 590 L190 500 L350 545 L560 440 L760 515 L980 410 L1180 485 L1440 390 L1440 720 L0 720 Z"
-                  fill="url(#ridgeA)"
+                  d="M-60 360 C 260 270, 520 440, 820 330 C 1080 235, 1280 310, 1500 240"
+                  stroke="#064e49"
+                  strokeWidth="1.5"
                 />
                 <path
-                  d="M0 640 L240 560 L470 610 L710 520 L950 590 L1220 510 L1440 565 L1440 720 L0 720 Z"
-                  fill="url(#ridgeB)"
+                  d="M-60 420 C 280 330, 560 490, 860 385 C 1110 295, 1300 365, 1500 300"
+                  stroke="#064e49"
+                  strokeWidth="1.5"
                 />
-                <defs>
-                  <linearGradient id="ridgeA" x1="720" y1="390" x2="720" y2="720" gradientUnits="userSpaceOnUse">
-                    <stop stopColor="#1e3a5f" stopOpacity="0.55" />
-                    <stop offset="1" stopColor="#09121e" />
-                  </linearGradient>
-                  <linearGradient id="ridgeB" x1="720" y1="510" x2="720" y2="720" gradientUnits="userSpaceOnUse">
-                    <stop stopColor="#0f2538" stopOpacity="0.85" />
-                    <stop offset="1" stopColor="#09121e" />
-                  </linearGradient>
-                </defs>
+                <path
+                  d="M-60 295 C 240 215, 490 375, 790 270 C 1050 180, 1260 250, 1500 185"
+                  stroke="#0d9488"
+                  strokeWidth="1.2"
+                  strokeDasharray="6 6"
+                />
               </svg>
             </div>
 
-            <div className="relative z-10 mx-auto max-w-7xl w-full grid lg:grid-cols-[1.1fr_1fr] gap-10 xl:gap-14 items-center">
-              {/* Left Hero Copy */}
-              <div className="stack gap-6">
-                <div className="inline-flex items-center gap-2.5 self-start rounded-full bg-white/7 backdrop-blur-md border border-white/12 px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.14em] text-slate-200">
-                  <span className="size-2 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]" />
-                  Sri Lanka National Emergency Network · 25 Districts
-                </div>
-
-                <h1 className="text-4xl sm:text-5xl xl:text-[3.7rem] font-extrabold leading-[1.03] tracking-[-0.03em] text-white">
-                  PROTECTING LIVES
-                  <span className="block text-sky-300 mt-1">WHEN EVERY MINUTE</span>
-                  <span className="block mt-1">MATTERS.</span>
-                </h1>
-
-                <p className="text-slate-300 text-base sm:text-lg leading-relaxed max-w-xl">
-                  Real-time verified disaster alerts, interactive Sri Lanka hazard mapping, open
-                  shelter tracking, and direct multi-agency coordination across all 5 emergency
-                  departments.
-                </p>
-
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={openEmergencyModal}
-                    className="inline-flex items-center gap-2 rounded-xl bg-rose-500 hover:bg-rose-600 text-white px-6 h-12 font-bold text-sm shadow-[0_10px_28px_rgba(244,63,94,0.38)] hover:scale-[1.02] active:scale-[0.98]"
-                  >
-                    <Siren size={17} />
-                    Report an Emergency
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => switchTab('map')}
-                    className="inline-flex items-center gap-2 rounded-xl bg-white/8 hover:bg-white/15 border border-white/18 text-white px-6 h-12 font-semibold text-sm backdrop-blur-md hover:scale-[1.02] active:scale-[0.98]"
-                  >
-                    <Compass size={17} />
-                    Explore Live Map
-                  </button>
-                </div>
-
-                {/* Compact Live Telemetry Footer Row */}
-                <div className="grid grid-cols-3 gap-4 pt-4 border-t border-white/10 max-w-md">
-                  <div>
-                    <div className="font-mono text-2xl font-bold text-white">
-                      {loading ? '…' : feed.alerts.length}
-                    </div>
-                    <div className="text-[11px] text-slate-400 uppercase tracking-wider font-semibold">
-                      Live Alerts
-                    </div>
-                  </div>
-                  <div>
-                    <div className="font-mono text-2xl font-bold text-teal-300">5</div>
-                    <div className="text-[11px] text-slate-400 uppercase tracking-wider font-semibold">
-                      Dept Portals
-                    </div>
-                  </div>
-                  <div>
-                    <div className="font-mono text-2xl font-bold text-sky-300">24/7</div>
-                    <div className="text-[11px] text-slate-400 uppercase tracking-wider font-semibold">
-                      Islandwide
-                    </div>
-                  </div>
-                </div>
+            <div className="relative z-10 mx-auto max-w-4xl text-center flex flex-col items-center gap-6">
+              {/* Live Status Pill */}
+              <div className="inline-flex flex-wrap items-center justify-center gap-2.5 rounded-full bg-white/85 backdrop-blur-md border border-[#063b37]/12 px-4 py-1.5 shadow-xs">
+                <span className="relative flex size-2.5">
+                  <span className="dmeas-live-ring absolute inline-flex h-full w-full rounded-full bg-emerald-500" />
+                  <span className="relative inline-flex rounded-full size-2.5 bg-emerald-600" />
+                </span>
+                <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#063b37]">
+                  Sri Lanka National Disaster Network · 25 Districts
+                </span>
+                <button
+                  type="button"
+                  onClick={loadFeed}
+                  title="Refresh live feed"
+                  className="inline-flex items-center gap-1 rounded-full bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800"
+                >
+                  <RefreshCw size={11} />
+                  {loading ? 'Syncing…' : 'Live'}
+                </button>
               </div>
 
-              {/* Right Column: Live Situation Glass Telemetry Panel */}
-              <div className="rounded-3xl bg-[#111c2d]/80 backdrop-blur-2xl border border-white/12 p-5 sm:p-6 shadow-[0_24px_60px_rgba(0,0,0,0.45)] stack gap-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-sm font-extrabold tracking-wider uppercase text-white">
-                      Live Situation
-                    </h2>
-                    <p className="text-[11px] text-slate-400 uppercase tracking-widest font-medium">
-                      Real-time verified feed
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <div className="inline-flex rounded-full bg-white/6 border border-white/10 p-0.5">
-                      {[
-                        ['overview', 'OVERVIEW'],
-                        ['telemetry', 'TELEMETRY'],
-                      ].map(([k, label]) => (
-                        <button
-                          key={k}
-                          type="button"
-                          onClick={() => setPanelTab(k)}
-                          className={
-                            'rounded-full px-3 h-7 text-[10px] font-bold tracking-wider transition-all ' +
-                            (panelTab === k
-                              ? 'bg-white/18 text-white'
-                              : 'text-slate-400 hover:text-white')
-                          }
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={loadFeed}
-                      title="Refresh live feed"
-                      className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/30 px-3 h-7 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25"
-                    >
-                      <span className="size-1.5 rounded-full bg-emerald-400" />
-                      Live Feed
-                    </button>
-                  </div>
-                </div>
+              {/* Bold Editorial Centered Display Title */}
+              <h1 className="text-4xl sm:text-5xl lg:text-[3.85rem] font-extrabold leading-[1.06] tracking-[-0.035em] text-[#072826]">
+                Stay Ahead of{' '}
+                <span className="bg-gradient-to-r from-[#064e49] via-[#0d9488] to-[#0f766e] bg-clip-text text-transparent">
+                  Every Emergency
+                </span>{' '}
+                Across Sri Lanka.
+              </h1>
 
-                {panelTab === 'overview' ? (
-                  <div key="overview" className="stack gap-3.5 dmeas-pop">
-                    <div className="grid grid-cols-2 gap-3">
-                      <button
-                        type="button"
-                        onClick={() => switchTab('alerts')}
-                        className="text-left rounded-2xl bg-amber-500/12 border border-amber-400/25 p-4 hover:bg-amber-500/18 transition-all hover:-translate-y-0.5"
-                      >
-                        <div className="flex items-center justify-between text-amber-300">
-                          <span className="font-mono text-3xl font-bold">
-                            {loading ? '…' : feed.alerts.length}
-                          </span>
-                          <AlertTriangle size={16} />
-                        </div>
-                        <div className="text-xs font-medium text-amber-100/90 mt-1">
-                          Active Alerts
-                        </div>
-                      </button>
+              <p className="text-slate-600 text-base sm:text-lg leading-relaxed max-w-2xl">
+                Verified real-time public warnings, interactive islandwide hazard and shelter
+                mapping, coordinated 5-department dispatch, and step-by-step safety guides — open to
+                every citizen with or without an account.
+              </p>
 
-                      <button
-                        type="button"
-                        onClick={() => switchTab('map')}
-                        className="text-left rounded-2xl bg-rose-500/12 border border-rose-400/25 p-4 hover:bg-rose-500/18 transition-all hover:-translate-y-0.5"
-                      >
-                        <div className="flex items-center justify-between text-rose-300">
-                          <span className="font-mono text-3xl font-bold">
-                            {loading ? '…' : criticalCount}
-                          </span>
-                          <ShieldAlert size={16} />
-                        </div>
-                        <div className="text-xs font-medium text-rose-100/90 mt-1">
-                          Critical / High
-                        </div>
-                      </button>
+              {/* Primary Action Row */}
+              <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={openEmergencyModal}
+                  className="inline-flex items-center gap-2 rounded-full bg-rose-600 hover:bg-rose-700 text-white px-6 h-12 font-bold text-sm shadow-[0_12px_28px_rgba(225,29,72,0.30)] hover:scale-[1.03] active:scale-[0.98]"
+                >
+                  <Siren size={17} />
+                  Report an Emergency (SOS)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchTab('map')}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#063b37] hover:bg-[#094f49] text-white px-6 h-12 font-bold text-sm shadow-[0_10px_24px_rgba(6,59,55,0.20)] hover:scale-[1.03] active:scale-[0.98]"
+                >
+                  <Compass size={17} />
+                  Open Live Disaster Map
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchTab('safety')}
+                  className="inline-flex items-center gap-2 rounded-full bg-white hover:bg-[#fbf9f3] border border-[#063b37]/15 text-[#072826] px-5 h-12 font-semibold text-sm shadow-xs hover:scale-[1.02] active:scale-[0.98]"
+                >
+                  <BookOpen size={16} />
+                  Safety Guides
+                </button>
+              </div>
 
-                      <button
-                        type="button"
-                        onClick={() => switchTab('map')}
-                        className="text-left rounded-2xl bg-white/6 border border-white/12 p-4 hover:bg-white/10 transition-all hover:-translate-y-0.5"
-                      >
-                        <div className="font-mono text-3xl font-bold text-white">
-                          {loading ? '…' : feed.reports.length}
-                        </div>
-                        <div className="text-xs font-medium text-slate-300 mt-1">
-                          Verified Incidents
-                        </div>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => switchTab('map')}
-                        className="text-left rounded-2xl bg-teal-500/12 border border-teal-400/25 p-4 hover:bg-teal-500/18 transition-all hover:-translate-y-0.5"
-                      >
-                        <div className="font-mono text-3xl font-bold text-teal-300">
-                          {loading ? '…' : feed.shelters.length}
-                        </div>
-                        <div className="text-xs font-medium text-teal-100/90 mt-1">
-                          Open Shelters &amp; Hospitals
-                        </div>
-                      </button>
-                    </div>
-
-                    <div className="grid sm:grid-cols-2 gap-3">
-                      {/* Animated Live Radar Card */}
-                      <div className="rounded-2xl bg-slate-950/60 border border-white/10 p-4 flex flex-col justify-between min-h-36">
-                        <div className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                          Live Radar &amp; Signal
-                        </div>
-                        <svg viewBox="0 0 220 90" className="w-full h-24 overflow-visible">
-                          <circle cx="110" cy="48" r="24" stroke="#2dd4bf" strokeOpacity="0.22" fill="none" />
-                          <circle cx="110" cy="48" r="38" stroke="#38bdf8" strokeOpacity="0.14" fill="none" />
-                          <circle
-                            cx="110"
-                            cy="48"
-                            r="16"
-                            stroke="#2dd4bf"
-                            strokeWidth="1.5"
-                            fill="none"
-                            className="dmeas-radar-ring"
-                          />
-                          <path
-                            d="M10 66 Q 58 46, 110 48 T 210 34"
-                            stroke="url(#waveGrad)"
-                            strokeWidth="2.5"
-                            fill="none"
-                            strokeLinecap="round"
-                          />
-                          <circle cx="110" cy="48" r="4.5" fill="#5eead4" />
-                          <defs>
-                            <linearGradient id="waveGrad" x1="10" y1="66" x2="210" y2="34" gradientUnits="userSpaceOnUse">
-                              <stop stopColor="#38bdf8" />
-                              <stop offset="1" stopColor="#2dd4bf" />
-                            </linearGradient>
-                          </defs>
-                        </svg>
-                      </div>
-
-                      {/* Agency Network Readiness */}
-                      <div className="rounded-2xl bg-slate-950/60 border border-white/10 p-4 stack gap-2.5">
-                        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest">
-                          <span className="text-slate-400">Agency Network</span>
-                          <span className="text-emerald-400">24/7 Online</span>
-                        </div>
-                        {[
-                          ['DMC & Local (117)', 98, 'bg-amber-400'],
-                          ['Police (119)', 96, 'bg-sky-400'],
-                          ['Fire & Rescue (110)', 94, 'bg-rose-400'],
-                          ['Medical EMS (1990)', 97, 'bg-emerald-400'],
-                        ].map(([name, pct, bar]) => (
-                          <div key={name} className="space-y-1">
-                            <div className="flex justify-between text-[11px] text-slate-300 font-medium">
-                              <span>{name}</span>
-                              <span className="font-mono text-white">{pct}%</span>
-                            </div>
-                            <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
-                              <div className={`h-full rounded-full ${bar}`} style={{ width: `${pct}%` }} />
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div key="telemetry" className="stack gap-3.5 dmeas-pop">
-                    <div className="rounded-2xl bg-slate-950/60 border border-white/10 p-4 stack gap-2.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                          Shelter &amp; Hospital Availability
-                        </span>
-                        <span className="font-mono text-xs text-teal-300">
-                          {freeSpaces} free / {totalCapacity} total
-                        </span>
-                      </div>
-                      <div className="h-2 rounded-full bg-white/10 overflow-hidden">
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-teal-400 to-sky-400"
-                          style={{
-                            width: totalCapacity
-                              ? `${Math.min(100, Math.round((freeSpaces / totalCapacity) * 100))}%`
-                              : '0%',
-                          }}
-                        />
-                      </div>
-                      <p className="text-xs text-slate-400">
-                        {feed.shelters.length} open emergency facility(ies) reporting capacity live.
-                      </p>
-                    </div>
-
-                    <div className="rounded-2xl bg-slate-950/60 border border-white/10 p-4 stack gap-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                          Active Districts Monitored
-                        </span>
-                        <button
-                          type="button"
-                          onClick={loadFeed}
-                          className="inline-flex items-center gap-1 text-xs text-sky-300 hover:underline"
-                        >
-                          <RefreshCw size={12} /> Refresh
-                        </button>
-                      </div>
-                      {!districtCounts.length ? (
-                        <p className="text-xs text-slate-400">
-                          No active verified incidents across Sri Lanka&apos;s 25 districts right now.
-                        </p>
-                      ) : (
-                        districtCounts.map(([d, count]) => (
-                          <div key={d} className="flex items-center justify-between text-xs text-slate-200">
-                            <span>{d}</span>
-                            <span className="font-mono font-bold text-amber-300">
-                              {count} active
-                            </span>
-                          </div>
-                        ))
-                      )}
-                    </div>
-                  </div>
-                )}
+              {/* Instant One-Tap Emergency Hotline Strip */}
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-3">
+                <span className="text-xs font-semibold text-slate-500 mr-1">
+                  24/7 Direct Hotlines:
+                </span>
+                {HOTLINES.map((h) => (
+                  <a
+                    key={h.number}
+                    href={'tel:' + h.number}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-sm ${h.accent}`}
+                  >
+                    <Phone size={12} />
+                    <span>{h.label}</span>
+                    <span className="font-mono">{h.number}</span>
+                  </a>
+                ))}
               </div>
             </div>
           </section>
 
-          {/* Crisp High-Contrast Light Editorial Content Below Hero */}
-          <div className="mx-auto max-w-7xl px-4 sm:px-8 py-14 stack gap-14">
+          {/* Main Asymmetric Interactive Live Bento Grid */}
+          <main className="mx-auto max-w-7xl px-4 sm:px-8 pb-16 stack gap-6">
             {feedError && (
               <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
                 {feedError}
               </div>
             )}
 
-            {/* Section 1: Coordinated National Response (Pastel Interactive Agency Cards) */}
-            <Reveal className="stack gap-6">
-              <div className="stack gap-2 max-w-2xl">
-                <span className="text-xs font-extrabold uppercase tracking-[0.16em] text-sea">
-                  Multi-Agency Command
-                </span>
-                <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-                  One Coordinated National Response
-                </h2>
-                <p className="text-slate-600 leading-relaxed">
-                  Every verified disaster report is routed directly to the responsible Sri Lankan
-                  department portal and field teams. Tap any agency card to dial its emergency
-                  hotline directly.
-                </p>
-              </div>
-
-              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                {AGENCIES.map((a) => {
-                  const Icon = a.Icon
-                  return (
-                    <a
-                      key={a.number}
-                      href={'tel:' + a.number}
-                      className={`dmeas-card-hover rounded-3xl border p-6 flex flex-col justify-between gap-5 ${a.card}`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span
-                          className={`grid size-11 place-items-center rounded-2xl bg-white shadow-xs ${a.iconColor}`}
-                        >
-                          <Icon size={20} />
-                        </span>
-                        <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 font-mono text-xs font-bold text-slate-900 shadow-xs">
-                          <Phone size={12} className="text-emerald-600" />
-                          {a.number}
-                        </span>
-                      </div>
-                      <div className="stack gap-1.5">
-                        <h3 className="text-base font-bold text-slate-900">{a.name}</h3>
-                        <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-                          {a.desc}
-                        </p>
-                      </div>
-                      <span className={`inline-flex items-center gap-1.5 text-xs font-bold ${a.linkColor}`}>
-                        <Phone size={13} />
-                        Tap to call {a.number}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              {/* BENTO CARD 1 (7 cols): Live Embedded Interactive Sri Lanka Map */}
+              <Reveal className="lg:col-span-7 flex">
+                <section className="dmeas-bento w-full rounded-[28px] bg-white border border-[#063b37]/10 shadow-xs p-5 sm:p-6 flex flex-col gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="text-[11px] font-extrabold uppercase tracking-[0.15em] text-[#0d7a71]">
+                        Interactive Live Map
                       </span>
-                    </a>
-                  )
-                })}
-              </div>
-            </Reveal>
-
-            {/* Section 2: Live Map & Active Public Alerts Split */}
-            <Reveal className="grid xl:grid-cols-[1.45fr_1fr] gap-6 items-start">
-              <section className="rounded-3xl border border-slate-200/80 bg-white shadow-sm p-5 sm:p-6 stack gap-3">
-                <div className="line justify-between">
-                  <div>
-                    <h2 className="text-xl font-bold text-slate-900">
-                      Live Sri Lanka Disaster Map
-                    </h2>
-                    <p className="quiet">
-                      Verified danger zones, evacuation corridors, open shelters &amp; hospitals.
-                    </p>
+                      <h2 className="text-lg sm:text-xl font-extrabold text-[#072826]">
+                        Active Hazard Zones &amp; Open Shelters
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => switchTab('map')}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-[#f4f1e8] hover:bg-[#063b37] text-[#063b37] hover:text-white px-4 h-9 text-xs font-bold"
+                    >
+                      Expand Full Map <ArrowRight size={14} />
+                    </button>
                   </div>
-                  <button type="button" className="link text-sm" onClick={() => switchTab('map')}>
-                    Full interactive map →
-                  </button>
-                </div>
-                <IncidentMap data={feed} />
-              </section>
+                  <div className="flex-1 min-w-0">
+                    <IncidentMap data={feed} />
+                  </div>
+                </section>
+              </Reveal>
 
-              <section className="rounded-3xl border border-slate-200/80 bg-white shadow-sm p-5 sm:p-6 stack gap-3">
-                <div className="line justify-between">
-                  <h2 className="text-xl font-bold text-slate-900">Active Public Alerts</h2>
+              {/* BENTO CARD 2 (5 cols): Deep Forest Emerald High-Contrast Live Telemetry Card */}
+              <Reveal className="lg:col-span-5 flex">
+                <section className="dmeas-bento w-full rounded-[28px] bg-gradient-to-br from-[#063b37] via-[#084944] to-[#0a5a53] text-white border border-teal-300/15 shadow-xl p-5 sm:p-6 flex flex-col justify-between gap-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="text-[11px] font-bold uppercase tracking-[0.15em] text-teal-200/90">
+                        Live Situation Feed
+                      </span>
+                      <h2 className="text-lg sm:text-xl font-extrabold text-white">
+                        Islandwide Telemetry
+                      </h2>
+                    </div>
+                    <div className="inline-flex rounded-full bg-white/10 border border-white/15 p-0.5">
+                      {[
+                        ['counts', 'STATS'],
+                        ['districts', 'DISTRICTS'],
+                      ].map(([k, label]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => setTelemetryView(k)}
+                          className={
+                            'rounded-full px-3 h-7 text-[10px] font-bold tracking-wider transition-all ' +
+                            (telemetryView === k
+                              ? 'bg-[#fffdf8] text-[#063b37] shadow-xs'
+                              : 'text-teal-100 hover:text-white')
+                          }
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {telemetryView === 'counts' ? (
+                    <div key="counts" className="stack gap-4 dmeas-pop flex-1">
+                      <div className="grid grid-cols-2 gap-3">
+                        <button
+                          type="button"
+                          onClick={() => switchTab('alerts')}
+                          className="text-left rounded-2xl bg-amber-400/14 border border-amber-300/25 p-4 hover:bg-amber-400/22 transition-all hover:-translate-y-0.5"
+                        >
+                          <div className="flex items-center justify-between text-amber-200">
+                            <span className="font-mono text-3xl font-bold">
+                              {loading ? '…' : feed.alerts.length}
+                            </span>
+                            <Bell size={16} />
+                          </div>
+                          <div className="text-xs font-semibold text-amber-50/90 mt-1">
+                            Active Alerts
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => switchTab('map')}
+                          className="text-left rounded-2xl bg-rose-400/16 border border-rose-300/25 p-4 hover:bg-rose-400/24 transition-all hover:-translate-y-0.5"
+                        >
+                          <div className="flex items-center justify-between text-rose-200">
+                            <span className="font-mono text-3xl font-bold">
+                              {loading ? '…' : criticalCount}
+                            </span>
+                            <ShieldAlert size={16} />
+                          </div>
+                          <div className="text-xs font-semibold text-rose-50/90 mt-1">
+                            High / Critical
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => switchTab('map')}
+                          className="text-left rounded-2xl bg-white/8 border border-white/15 p-4 hover:bg-white/14 transition-all hover:-translate-y-0.5"
+                        >
+                          <div className="font-mono text-3xl font-bold text-white">
+                            {loading ? '…' : feed.reports.length}
+                          </div>
+                          <div className="text-xs font-semibold text-teal-100/85 mt-1">
+                            Verified Incidents
+                          </div>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => switchTab('map')}
+                          className="text-left rounded-2xl bg-teal-300/14 border border-teal-200/25 p-4 hover:bg-teal-300/22 transition-all hover:-translate-y-0.5"
+                        >
+                          <div className="font-mono text-3xl font-bold text-teal-200">
+                            {loading ? '…' : feed.shelters.length}
+                          </div>
+                          <div className="text-xs font-semibold text-teal-50/90 mt-1">
+                            Open Shelters
+                          </div>
+                        </button>
+                      </div>
+
+                      {/* Shelter Capacity Meter */}
+                      <div className="rounded-2xl bg-black/20 border border-white/12 p-4 stack gap-2.5 mt-auto">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-bold text-teal-100">
+                            Shelter &amp; Hospital Availability
+                          </span>
+                          <span className="font-mono font-bold text-emerald-300">
+                            {freeSpaces} free / {totalCapacity}
+                          </span>
+                        </div>
+                        <div className="h-2.5 rounded-full bg-white/12 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-gradient-to-r from-emerald-300 to-teal-300 transition-all duration-500"
+                            style={{ width: `${freePct}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] text-teal-100/75">
+                          <span>Live capacity synced every 30s</span>
+                          <span className="font-mono">{freePct}% open</span>
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <div key="districts" className="stack gap-3 dmeas-pop flex-1">
+                      <div className="rounded-2xl bg-black/20 border border-white/12 p-4 stack gap-2.5 flex-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold uppercase tracking-wider text-teal-100">
+                            District Activity Breakdown
+                          </span>
+                          <button
+                            type="button"
+                            onClick={loadFeed}
+                            className="inline-flex items-center gap-1 text-xs text-teal-200 hover:text-white"
+                          >
+                            <RefreshCw size={12} /> Sync
+                          </button>
+                        </div>
+                        {!districtCounts.length ? (
+                          <p className="text-sm text-teal-100/80 py-6 text-center">
+                            No active verified incidents reported across Sri Lanka&apos;s 25
+                            districts right now.
+                          </p>
+                        ) : (
+                          districtCounts.map(([district, count]) => (
+                            <div
+                              key={district}
+                              className="flex items-center justify-between rounded-xl bg-white/8 px-3.5 py-2.5 text-sm"
+                            >
+                              <span className="font-semibold text-white">{district}</span>
+                              <span className="rounded-full bg-amber-300/20 border border-amber-300/30 px-2.5 py-0.5 font-mono text-xs font-bold text-amber-200">
+                                {count} active
+                              </span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onAuth('signin')}
+                        className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#fffdf8] hover:bg-teal-50 text-[#063b37] h-11 text-xs font-extrabold"
+                      >
+                        Sign in for Personal District Alerts <ArrowRight size={14} />
+                      </button>
+                    </div>
+                  )}
+                </section>
+              </Reveal>
+
+              {/* BENTO CARD 3 (5 cols): Latest Verified Public Alerts */}
+              <Reveal className="lg:col-span-5 flex">
+                <section className="dmeas-bento w-full rounded-[28px] bg-white border border-[#063b37]/10 shadow-xs p-5 sm:p-6 flex flex-col justify-between gap-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <span className="text-[11px] font-extrabold uppercase tracking-[0.15em] text-rose-700">
+                        Verified Broadcasts
+                      </span>
+                      <h2 className="text-lg sm:text-xl font-extrabold text-[#072826]">
+                        Active Public Alerts
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => switchTab('alerts')}
+                      className="link text-xs inline-flex items-center gap-1"
+                    >
+                      All alerts <ArrowRight size={13} />
+                    </button>
+                  </div>
+
+                  {!feed.alerts.length ? (
+                    <div className="rounded-2xl bg-emerald-50/75 border border-emerald-200/80 p-5 text-center stack gap-2 my-auto">
+                      <ShieldCheck size={30} className="mx-auto text-emerald-700" />
+                      <h3 className="text-sm font-bold text-emerald-950">
+                        All 25 Districts Currently Clear
+                      </h3>
+                      <p className="text-xs text-emerald-900/80 leading-relaxed">
+                        No active public emergency alerts right now. Verified warnings appear here
+                        automatically the moment authorities publish them.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="stack gap-3">
+                      {feed.alerts.slice(0, 3).map((a) => (
+                        <article
+                          key={a.id}
+                          className="rounded-2xl border border-[#063b37]/10 border-l-4 border-l-rose-600 bg-[#faf8f3] p-4 stack gap-1.5"
+                        >
+                          <div className="line justify-between">
+                            <Badge value={a.severity} />
+                            <small className="font-mono">{when(a.created)}</small>
+                          </div>
+                          <h3 className="text-sm font-bold text-[#072826]">{a.title}</h3>
+                          <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">
+                            {a.body}
+                          </p>
+                          <small className="font-medium text-slate-500">
+                            {a.district} · {a.department}
+                          </small>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+
                   <button
                     type="button"
-                    className="link text-sm"
                     onClick={() => switchTab('alerts')}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#f4f1e8] hover:bg-[#063b37] text-[#063b37] hover:text-white h-10 text-xs font-bold"
                   >
-                    View all →
+                    <Bell size={14} />
+                    Open Public Alert Bulletin ({feed.alerts.length})
                   </button>
-                </div>
-                {!feed.alerts.length ? (
-                  <Empty>
-                    No active public disaster alerts right now. Review our Safety Guide to stay
-                    prepared.
-                  </Empty>
-                ) : (
-                  <div className="stack gap-3">
-                    {feed.alerts.slice(0, 4).map((a) => (
-                      <article
-                        key={a.id}
-                        className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 stack gap-1.5 transition-all hover:border-rose-200 hover:bg-white hover:shadow-sm"
-                      >
-                        <div className="line">
-                          <Badge value={a.severity} />
-                          <small>{when(a.created)}</small>
+                </section>
+              </Reveal>
+
+              {/* BENTO CARD 4 (7 cols): All 5 Sri Lankan Department Portals + Live Workflow */}
+              <Reveal className="lg:col-span-7 flex">
+                <section className="dmeas-bento w-full rounded-[28px] bg-[#fbf9f3] border border-[#063b37]/10 shadow-xs p-5 sm:p-6 flex flex-col justify-between gap-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="text-[11px] font-extrabold uppercase tracking-[0.15em] text-[#0d7a71]">
+                        5-Department Command Architecture
+                      </span>
+                      <h2 className="text-lg sm:text-xl font-extrabold text-[#072826]">
+                        Dedicated Sri Lankan Response Portals
+                      </h2>
+                    </div>
+                    <span className="rounded-full bg-white border border-[#063b37]/12 px-3 py-1 text-[11px] font-bold text-[#063b37]">
+                      5 Active Portals
+                    </span>
+                  </div>
+
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {DEPT_PORTALS.map((d) => {
+                      const Icon = d.Icon
+                      const inner = (
+                        <>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className={`grid size-9 place-items-center rounded-xl ${d.badge}`}>
+                              <Icon size={17} />
+                            </span>
+                            <span className="font-mono text-xs font-extrabold text-[#063b37] bg-[#f4f1e8] rounded-full px-2.5 py-0.5">
+                              {d.code}
+                            </span>
+                          </div>
+                          <div>
+                            <h3 className="text-sm font-bold text-[#072826]">{d.name}</h3>
+                            <p className="text-xs text-slate-600 leading-relaxed mt-0.5">
+                              {d.role}
+                            </p>
+                          </div>
+                        </>
+                      )
+                      return d.tel ? (
+                        <a
+                          key={d.name}
+                          href={'tel:' + d.tel}
+                          className="rounded-2xl bg-white border border-[#063b37]/10 p-4 flex flex-col gap-3 transition-all duration-200 hover:-translate-y-0.5 hover:border-[#0d9488]/40 hover:shadow-md"
+                        >
+                          {inner}
+                        </a>
+                      ) : (
+                        <div
+                          key={d.name}
+                          className="rounded-2xl bg-white border border-[#063b37]/10 p-4 flex flex-col gap-3"
+                        >
+                          {inner}
                         </div>
-                        <h3 className="text-slate-900">{a.title}</h3>
-                        <p className="text-xs sm:text-sm text-slate-600">{a.body}</p>
-                        <small>
-                          {a.label} · {a.radius} km danger zone
-                        </small>
-                      </article>
+                      )
+                    })}
+
+                    {/* 6th Tile: Direct Staff Portal Sign-In */}
+                    <button
+                      type="button"
+                      onClick={() => onAuth('signin')}
+                      className="text-left rounded-2xl bg-[#063b37] hover:bg-[#094e48] text-white p-4 flex flex-col justify-between gap-3 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md"
+                    >
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-teal-200">
+                        <Sparkles size={13} />
+                        Role-Based Access
+                      </span>
+                      <div>
+                        <div className="text-sm font-extrabold">
+                          Officer &amp; Responder Login
+                        </div>
+                        <div className="text-xs text-teal-100/80 mt-0.5 flex items-center gap-1">
+                          Open command dashboard <ArrowRight size={13} />
+                        </div>
+                      </div>
+                    </button>
+                  </div>
+
+                  {/* Compact 4-Step Coordination Bar */}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-3 border-t border-[#063b37]/10">
+                    {WORKFLOW_STEPS.map(([num, title, sub]) => (
+                      <div key={num} className="rounded-xl bg-white/80 px-3 py-2">
+                        <span className="font-mono text-[10px] font-extrabold text-[#0d7a71]">
+                          STEP {num}
+                        </span>
+                        <div className="text-xs font-bold text-[#072826]">{title}</div>
+                        <div className="text-[11px] text-slate-500">{sub}</div>
+                      </div>
                     ))}
                   </div>
-                )}
-              </section>
-            </Reveal>
+                </section>
+              </Reveal>
 
-            {/* Section 3: High-Contrast Dark Navy Preparedness Banner */}
-            <Reveal>
-              <section className="rounded-3xl bg-gradient-to-br from-[#0c1627] via-[#132640] to-[#173652] text-white p-7 sm:p-10 shadow-2xl grid lg:grid-cols-[1.15fr_1fr] gap-8 items-center">
-                <div className="stack gap-4">
-                  <span className="inline-flex items-center gap-2 self-start rounded-full bg-white/10 border border-white/15 px-3.5 py-1 text-xs font-semibold text-teal-200">
-                    <BookOpen size={14} />
-                    Citizen Preparedness
-                  </span>
-                  <h2 className="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight">
-                    Stay Prepared Before Disaster Strikes
-                  </h2>
-                  <p className="text-slate-300 leading-relaxed max-w-lg">
-                    Register for free district-specific push, SMS, and email alerts, follow official
-                    Sri Lanka evacuation guides, and keep emergency numbers within reach.
-                  </p>
-                  <div className="flex flex-wrap gap-3 pt-1">
+              {/* BENTO CARD 5 (12 cols): Citizen Preparedness Split Banner */}
+              <Reveal className="lg:col-span-12">
+                <section className="rounded-[30px] bg-gradient-to-r from-[#063b37] via-[#094e48] to-[#0c5d56] text-white p-7 sm:p-10 shadow-xl border border-teal-300/15 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+                  <div className="stack gap-2.5 max-w-2xl">
+                    <span className="inline-flex items-center gap-1.5 self-start rounded-full bg-amber-300/18 border border-amber-200/30 px-3 py-1 text-[11px] font-bold uppercase tracking-widest text-amber-200">
+                      <BookOpen size={13} />
+                      Citizen Readiness &amp; Free Alerts
+                    </span>
+                    <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+                      Be Ready Before Disaster Strikes
+                    </h2>
+                    <p className="text-teal-50/85 leading-relaxed">
+                      Pack your 72-hour Go-Bag using our open disaster guides, or create a free
+                      DMEAS Civilian account to receive personalized nearby alerts, upload field
+                      evidence, and earn preparedness badges.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 shrink-0">
                     <button
                       type="button"
                       onClick={() => switchTab('safety')}
-                      className="inline-flex items-center gap-2 rounded-xl bg-white text-slate-950 px-5 h-11 text-sm font-bold hover:bg-teal-50 hover:scale-[1.02] active:scale-[0.98]"
+                      className="inline-flex items-center gap-2 rounded-full bg-[#fffdf8] hover:bg-teal-50 text-[#063b37] px-5 h-12 text-sm font-extrabold shadow-md hover:scale-[1.03] active:scale-[0.98]"
                     >
-                      <ShieldCheck size={16} />
-                      Open Safety Guidelines
+                      <BookOpen size={16} />
+                      Safety Guidelines
                     </button>
                     <button
                       type="button"
                       onClick={() => onAuth('register')}
-                      className="inline-flex items-center gap-2 rounded-xl bg-white/10 hover:bg-white/18 border border-white/20 text-white px-5 h-11 text-sm font-semibold"
+                      className="inline-flex items-center gap-2 rounded-full bg-white/12 hover:bg-white/22 border border-white/25 text-white px-5 h-12 text-sm font-bold hover:scale-[1.03] active:scale-[0.98]"
                     >
-                      Register for Nearby Alerts <ArrowRight size={15} />
+                      Create Free Account <ArrowRight size={15} />
                     </button>
                   </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  {[
-                    ['National Disaster Mgmt (DMC)', '117'],
-                    ['Police Emergency', '119'],
-                    ['Fire & Rescue Services', '110'],
-                    ['Suwa Seriya Ambulance', '1990'],
-                  ].map(([title, num]) => (
-                    <a
-                      key={num}
-                      href={'tel:' + num}
-                      className="rounded-2xl bg-white/8 hover:bg-white/14 border border-white/12 p-4 stack gap-1.5 transition-all hover:-translate-y-1"
-                    >
-                      <span className="text-xs text-slate-300 font-medium">{title}</span>
-                      <span className="inline-flex items-center gap-1.5 font-mono text-xl font-bold text-white">
-                        <Phone size={15} className="text-teal-300" />
-                        {num}
-                      </span>
-                    </a>
-                  ))}
-                </div>
-              </section>
-            </Reveal>
-          </div>
+                </section>
+              </Reveal>
+            </div>
+          </main>
         </div>
       )}
 
-      {/* TAB 2: PUBLIC ALERTS */}
+      {/* TAB 2: PUBLIC LIVE ALERTS */}
       {tab === 'alerts' && (
         <main
           key="alerts"
-          className="mx-auto max-w-6xl px-4 sm:px-6 pt-32 sm:pt-36 lg:pt-28 pb-16 stack gap-5 dmeas-pop"
+          className="mx-auto max-w-5xl px-4 sm:px-6 pt-32 sm:pt-36 lg:pt-28 pb-16 stack gap-5 dmeas-pop"
         >
-          <section className="rounded-3xl bg-gradient-to-br from-[#0b1623] via-[#13283d] to-[#17394d] text-white p-6 sm:p-8 shadow-lg flex flex-wrap items-center justify-between gap-4">
-            <div className="stack gap-1.5">
-              <h1 className="text-2xl sm:text-3xl font-extrabold">Live Public Disaster Alerts</h1>
-              <p className="text-slate-300 text-sm max-w-xl">
-                Verified active warnings across Sri Lanka. Create a free account to receive
-                automatic geo-targeted alerts for your saved home location.
-              </p>
+          <section className="rounded-[28px] bg-white border border-[#063b37]/10 p-6 sm:p-7 shadow-xs stack gap-4">
+            <div className="line justify-between">
+              <div>
+                <span className="text-[11px] font-extrabold uppercase tracking-[0.15em] text-rose-700">
+                  Official Public Broadcasts
+                </span>
+                <h1 className="text-2xl sm:text-3xl font-extrabold text-[#072826]">
+                  Live Verified Disaster Alerts
+                </h1>
+                <p className="quiet mt-1">
+                  Real-time emergency warnings published by Sri Lankan authorities.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="inline-flex items-center gap-2 rounded-full bg-[#f4f1e8] hover:bg-[#063b37] text-[#063b37] hover:text-white px-4 h-10 text-xs font-bold"
+                onClick={loadFeed}
+              >
+                <RefreshCw size={14} /> Refresh
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => onAuth('register')}
-              className="inline-flex items-center gap-2 rounded-xl bg-white text-slate-950 px-5 h-11 text-sm font-bold hover:bg-teal-50"
-            >
-              Enable personal nearby alerts <ArrowRight size={16} />
-            </button>
+            <input
+              type="search"
+              value={alertQuery}
+              onChange={(e) => setAlertQuery(e.target.value)}
+              placeholder="Filter alerts by district, disaster type, or severity…"
+            />
           </section>
 
-          <input
-            type="search"
-            placeholder="Filter alerts by district, hazard or town…"
-            aria-label="Filter public alerts"
-            value={alertQuery}
-            onChange={(e) => setAlertQuery(e.target.value)}
-            className="rounded-2xl bg-white shadow-xs"
-          />
-
           {!filteredAlerts.length ? (
-            <div className="rounded-3xl border border-slate-200 bg-white p-8">
-              <Empty>No active public alerts match your search right now.</Empty>
+            <div className="rounded-[28px] bg-white border border-[#063b37]/10 p-8 shadow-xs">
+              <Empty>
+                {feed.alerts.length
+                  ? 'No alerts match your search filter.'
+                  : 'No active public disaster alerts right now. Stay prepared using the Safety Guide.'}
+              </Empty>
             </div>
           ) : (
             <div className="stack gap-4">
               {filteredAlerts.map((a) => (
                 <article
                   key={a.id}
-                  className="dmeas-card-hover rounded-3xl border border-rose-200/80 bg-white p-5 sm:p-6 shadow-xs stack gap-2.5"
+                  className="dmeas-bento rounded-[24px] bg-white border border-[#063b37]/10 border-l-4 border-l-rose-600 p-6 shadow-xs stack gap-2.5 break-words"
                 >
-                  <div className="line">
-                    <Badge value="active" />
-                    <Badge value={a.severity} />
-                    <small>{when(a.created)}</small>
+                  <div className="line justify-between">
+                    <div className="line">
+                      <Badge value="active" />
+                      <Badge value={a.severity} />
+                      <small className="font-semibold text-[#063b37]">{a.district}</small>
+                    </div>
+                    <small className="font-mono">{when(a.created)}</small>
                   </div>
-                  <h2 className="text-xl font-bold text-slate-900">{a.title}</h2>
-                  <p className="text-slate-700">{a.body}</p>
-                  <p className="quiet">
-                    {a.department} · {a.label} ({a.district}) · {a.radius} km affected zone ·
-                    Expires {when(a.expires)}
-                  </p>
-                  <div className="line pt-1">
+                  <h2 className="text-lg font-bold text-[#072826]">{a.title}</h2>
+                  <p className="text-slate-700 leading-relaxed">{a.body}</p>
+                  <div className="line justify-between pt-2 border-t border-[#063b37]/10">
+                    <small>
+                      {a.department} · {a.label} · {a.radius} km radius · Expires {when(a.expires)}
+                    </small>
                     <button
                       type="button"
-                      className="action text-xs"
+                      className="link text-xs"
                       onClick={() => switchTab('map')}
                     >
-                      <MapPin size={15} />
-                      View danger zone &amp; shelters →
-                    </button>
-                    <button
-                      type="button"
-                      className="soft text-xs"
-                      onClick={() => switchTab('safety')}
-                    >
-                      <ShieldCheck size={15} />
-                      Safety guidelines →
+                      View on Disaster Map →
                     </button>
                   </div>
                 </article>
@@ -1325,59 +1359,81 @@ export function PublicPortal({ onAuth }) {
       {tab === 'map' && (
         <main
           key="map"
-          className="mx-auto max-w-7xl px-4 sm:px-6 pt-32 sm:pt-36 lg:pt-28 pb-16 stack gap-6 dmeas-pop"
+          className="mx-auto max-w-6xl px-4 sm:px-6 pt-32 sm:pt-36 lg:pt-28 pb-16 stack gap-6 dmeas-pop"
         >
-          <section className="rounded-3xl border border-slate-200/80 bg-white shadow-sm p-5 sm:p-6 stack gap-4">
+          <section className="rounded-[28px] bg-white border border-[#063b37]/10 p-6 shadow-xs stack gap-4">
             <div className="line justify-between">
               <div>
-                <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-                  Live Disaster &amp; Shelter Map
+                <span className="text-[11px] font-extrabold uppercase tracking-[0.15em] text-[#0d7a71]">
+                  Live Sri Lanka Map
+                </span>
+                <h1 className="text-2xl sm:text-3xl font-extrabold text-[#072826] flex items-center gap-2">
+                  <MapIcon size={24} className="text-[#063b37]" />
+                  Public Disaster &amp; Shelter Map
                 </h1>
-                <p className="quiet">
-                  Toggle affected zones, evacuation routes, shelters, hospitals, and satellite
-                  imagery.
+                <p className="quiet mt-1">
+                  Toggle layers below to inspect active affected zones, evacuation corridors, open
+                  shelters, and hospitals.
                 </p>
               </div>
-              <button type="button" className="action text-xs" onClick={() => onAuth('signin')}>
-                <MapIcon size={15} />
-                Sign in to report an incident
-              </button>
+              <div className="line">
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#f4f1e8] hover:bg-[#063b37] text-[#063b37] hover:text-white px-4 h-10 text-xs font-bold"
+                  onClick={loadFeed}
+                >
+                  <RefreshCw size={14} /> Refresh
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#063b37] hover:bg-[#094e48] text-white px-4 h-10 text-xs font-bold"
+                  onClick={() => onAuth('signin')}
+                >
+                  Sign in to report
+                </button>
+              </div>
             </div>
             <IncidentMap data={feed} large />
           </section>
 
-          <section className="rounded-3xl border border-slate-200/80 bg-white shadow-sm p-5 sm:p-6 stack gap-4">
-            <h2 className="text-xl font-bold text-slate-900">
-              Open Emergency Shelters &amp; Hospitals ({feed.shelters.length})
-            </h2>
+          <section className="stack gap-4">
+            <div className="line justify-between">
+              <h2 className="text-xl font-extrabold text-[#072826]">
+                Open Shelters &amp; Hospitals ({feed.shelters.length})
+              </h2>
+              <span className="rounded-full bg-teal-50 border border-teal-200 px-3 py-1 font-mono text-xs font-bold text-[#063b37]">
+                {freeSpaces} spaces free
+              </span>
+            </div>
             {!feed.shelters.length ? (
-              <Empty>No open facilities are currently listed.</Empty>
+              <div className="rounded-[24px] bg-white border border-[#063b37]/10 p-6">
+                <Empty>No open emergency shelters or hospitals listed right now.</Empty>
+              </div>
             ) : (
               <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {feed.shelters.map((s) => (
                   <article
                     key={s.id}
-                    className="dmeas-card-hover rounded-2xl border border-slate-200 bg-slate-50/50 p-4 stack gap-2"
+                    className="dmeas-bento rounded-[24px] bg-white border border-[#063b37]/10 p-5 shadow-xs stack gap-2.5"
                   >
                     <div className="line justify-between">
-                      <h3 className="text-slate-900">
-                        {s.name} · {s.kind}
-                      </h3>
+                      <h3 className="font-bold text-[#072826]">{s.name}</h3>
                       <Badge value="open" />
                     </div>
-                    <p className="quiet">{s.label}</p>
-                    <b className="text-sm">
-                      {s.capacity - s.occupied} spaces free of {s.capacity}
+                    <p className="quiet text-xs">
+                      {s.kind} · {s.label}
+                    </p>
+                    <b className="text-sm text-[#063b37]">
+                      {Math.max(0, s.capacity - s.occupied)} spaces free of {s.capacity}
                     </b>
                     <progress className="w-full accent-sea" value={s.occupied} max={s.capacity} />
                     <a
-                      className="link line text-sm"
+                      className="link line text-xs pt-1"
                       target="_blank"
                       rel="noreferrer"
                       href={`https://www.openstreetmap.org/?mlat=${s.lat}&mlon=${s.lng}#map=16/${s.lat}/${s.lng}`}
                     >
-                      <MapPin size={15} />
-                      Open location on map ↗
+                      <MapPin size={14} /> Open in OpenStreetMap ↗
                     </a>
                   </article>
                 ))}
@@ -1391,19 +1447,48 @@ export function PublicPortal({ onAuth }) {
       {tab === 'safety' && (
         <main
           key="safety"
-          className="mx-auto max-w-6xl px-4 sm:px-6 pt-32 sm:pt-36 lg:pt-28 pb-16"
+          className="mx-auto max-w-5xl px-4 sm:px-6 pt-32 sm:pt-36 lg:pt-28 pb-16 dmeas-pop"
         >
           <SafetyGuidelines onSignIn={() => onAuth('register')} />
         </main>
       )}
 
-      {/* Floating Scroll-to-Top Button (sits cleanly above the Emergency button) */}
+      {/* Clean Civic Footer */}
+      <footer className="border-t border-[#063b37]/10 bg-[#efece4]/70 py-8 px-4 sm:px-8">
+        <div className="mx-auto max-w-7xl flex flex-wrap items-center justify-between gap-4 text-xs text-slate-600">
+          <div className="flex items-center gap-2 font-semibold text-[#072826]">
+            <RadioTower size={15} className="text-[#063b37]" />
+            DMEAS · Disaster Management &amp; Emergency Alerts System (Sri Lanka)
+          </div>
+          <div className="flex flex-wrap items-center gap-4">
+            <button type="button" className="hover:text-[#063b37]" onClick={() => switchTab('map')}>
+              Disaster Map
+            </button>
+            <button
+              type="button"
+              className="hover:text-[#063b37]"
+              onClick={() => switchTab('safety')}
+            >
+              Safety Guide
+            </button>
+            <button
+              type="button"
+              className="hover:text-[#063b37]"
+              onClick={() => onAuth('signin')}
+            >
+              Staff &amp; Civilian Login
+            </button>
+          </div>
+        </div>
+      </footer>
+
+      {/* Floating Scroll-to-Top Button */}
       {showTop && (
         <button
           type="button"
-          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           aria-label="Scroll back to top"
-          className="dmeas-pop fixed right-4 bottom-24 z-30 grid size-11 place-items-center rounded-full bg-white text-slate-800 border border-slate-200 shadow-lg hover:scale-110 active:scale-95"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          className="dmeas-pop dmeas-glass-emerald fixed right-5 bottom-20 z-30 grid size-11 place-items-center rounded-full text-teal-100 hover:scale-110 active:scale-95"
         >
           <ArrowUp size={18} />
         </button>

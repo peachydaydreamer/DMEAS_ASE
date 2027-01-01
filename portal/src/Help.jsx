@@ -173,7 +173,7 @@ export default function Help() {
             setSentInfo(null)
             show('help')
           }}
-          className="pointer-events-auto rounded-full bg-slate-900/90 backdrop-blur-md text-white text-sm sm:text-base font-semibold px-4 sm:px-5 h-12 border border-white/25 shadow-lg hover:scale-105 active:scale-95 whitespace-nowrap"
+          className="pointer-events-auto rounded-full bg-[#063b37]/92 backdrop-blur-md text-white text-sm sm:text-base font-semibold px-4 sm:px-5 h-12 border border-teal-200/25 shadow-lg hover:scale-105 active:scale-95 whitespace-nowrap"
         >
           ❓ {t('Help')}
         </button>
@@ -192,9 +192,9 @@ export default function Help() {
           onClick={(e) => {
             if (e.target === e.currentTarget) show('')
           }}
-          className="dmeas-backdrop fixed inset-0 z-[3000] bg-slate-950/65 backdrop-blur-sm grid place-items-center p-3"
+          className="dmeas-backdrop fixed inset-0 z-[3000] bg-[#042422]/60 backdrop-blur-sm grid place-items-center p-3"
         >
-          <div className="dmeas-pop bg-white text-ink rounded-2xl p-5 w-full max-w-md max-h-[92dvh] overflow-auto stack gap-3 text-base shadow-2xl border border-slate-200">
+          <div className="dmeas-pop bg-[#fffdf9] text-ink rounded-2xl p-5 w-full max-w-md max-h-[92dvh] overflow-auto stack gap-3 text-base shadow-2xl border border-[#063b37]/15">
             <div className="line justify-between">
               <div className="line" role="group" aria-label="Language">
                 {['English', 'සිංහල', 'தமிழ்'].map((n, i) => (
