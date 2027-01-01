@@ -1,45 +1,119 @@
-# DMEAS coursework portal
+# DMEAS Portal (React + Vite + Tailwind + Supabase)
 
-This folder contains the React and Tailwind website, the Vite setup and the SQL files for a new Supabase project. Start here even if the surrounding repository contains an earlier Express backend. Nothing in this build reads XAMPP, backend/.env, the old database or its passwords.
+This folder contains the complete **Disaster Management & Emergency Alert System (DMEAS)** web & installable mobile PWA application, its PostgreSQL/Supabase schema migrations, and its external SMS/Email delivery Edge Function.
 
-## Install and connect
+---
 
-1. Open a VS Code terminal inside this portal folder. With a current Node installation use `npm.cmd ci` in Windows PowerShell. Use `npm ci` on macOS or Linux.
-2. Use one fresh Supabase project for the whole group. The owner should open the SQL Editor and run all of supabase/setup.sql once. The 11 tables live in the dmeas schema. Keep this schema outside the exposed Data API schemas. The public entry points are dmeas_workspace and dmeas_change. An existing dmeas schema or evidence bucket stops setup. Do not remove existing data.
-3. In Supabase Authentication, make sure Email is enabled. Set Site URL and one allowed redirect URL to http://127.0.0.1:5173 for local work. Use a custom SMTP provider for confirmations outside your project team. See https://supabase.com/docs/guides/auth/auth-smtp.
-4. If this folder came from GitHub, copy .env.example to .env.local first. Edit .env.local in this folder. Paste the Project URL after VITE_SUPABASE_URL= and the matching publishable key beginning sb_publishable_ after VITE_SUPABASE_PUBLISHABLE_KEY=. Both are browser values. Keep backend credentials, secret keys, service role keys and passwords out of this folder.
-5. Run `npm.cmd run dev` in this folder. Open http://127.0.0.1:5173. Restart Vite after changing the environment. For another laptop, clone the GitHub repository and repeat steps 1, 4 and 5 only.
-6. Register the designated administrator through the website, confirm the email and sign in to create a profile. In Supabase SQL Editor copy supabase/first-admin.sql, replace only REPLACE_WITH_YOUR_EMAIL in the editor, keep the quotes and run once. Refresh. Keep the template on disk unchanged.
-7. New accounts start as civilian. Once someone has signed in, the administrator can open Users, Manage access, choose Authority, leave Allow access checked, record a reason and select Update access. Only assign this role to verified participants. Never share sign-in credentials or grant database access to give someone an app role.
+## 1. Local Setup
 
-## How the system works
+1. Open a terminal inside `portal/`:
+   ```bash
+   npm ci          # Windows PowerShell: npm.cmd ci
+   ```
+2. Copy `.env.example` to `.env.local` and set your Supabase browser credentials:
+   ```env
+   VITE_SUPABASE_URL=https://<your-project-ref>.supabase.co
+   VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+   ```
+   *(Keep database passwords and `service_role` keys out of this folder — never commit `.env.local`.)*
+3. In **Supabase Dashboard → Authentication → URL Configuration**, enable Email sign-in and add:
+   - `http://127.0.0.1:5173/**` (local development)
+   - `https://<your-vercel-domain>/**` (production Vercel site)
+4. Start Vite:
+   ```bash
+   npm run dev     # Windows PowerShell: npm.cmd run dev
+   ```
+   Open `http://127.0.0.1:5173`.
 
-- Civilian accounts save an optional alert location. Search sends terms to Photon and OpenStreetMap provides map tiles. GPS requires permission. Type a label after dragging the pin.
-- Civilians and authorities can submit reports with an optional image or video up to 8 MB. Titles, public updates and locations may be shared with recipients. Avoid personal information. Attachments use private Storage and short-lived links.
-- The database gives each report a department by category. All authorities share a desk and can filter the queue by department. No actual emergency services receive these reports.
-- Verification creates an in-app alert for opted-in civilians within the selected severity radius for one hour. Default distances are coursework assumptions. The app subscribes to new inbox entries and refreshes other visible data every 15 seconds. This does not deliver SMS or background push notifications.
-- Authorities register teams under Dispatch. A team can be assigned to one active report at a time. The team status and incident status are separate. Enter On scene to record the time of arrival. Finish or cancel dispatch, end active alerts and publish Under control before Resolved. Chat is restricted to authorities.
-- Staff enter facilities and optional illustrative route points. These lines are not safe navigation advice. The map shows reported positions. There is no continuous vehicle tracking. Charts use district entries, Sri Lankan date boundaries and first recorded on-scene times. The dashboard is designed for a small group.
+---
 
-## File guide
+## 2. Database Setup (Exact Run Order)
 
-| Source | What it does |
-| --- | --- |
-| src/main.jsx, src/App.jsx | Entry point, sessions, role menus, summaries, refresh and notifications |
-| src/Geo.jsx | Leaflet map, pins, search, locations and route display |
-| src/Incidents.jsx | Reporting, media, departmental queues, review, dispatch, updates and chat |
-| src/Operations.jsx | Alert inbox, saved location, facilities, teams, accounts and activity log |
-| src/Analytics.jsx | Charts, dates, response time, resource counts and CSV |
-| src/api.js | Supabase connections, file uploads, RPCs and distance calculation |
-| src/index.css, src/ui.jsx | Tailwind styles and reusable controls |
-| supabase/setup.sql | Tables, storage policies, server-side validation and role-specific data |
-| supabase/first-admin.sql | Initial administrator only |
+Run these SQL scripts in **Supabase Dashboard → SQL Editor** in order on a fresh Supabase project (all migrations after `setup.sql` are idempotent and safe to re-run):
 
-## Deploy after the build
+| Order | SQL File | Purpose |
+|---|---|---|
+| 1 | `supabase/setup.sql` | Base `dmeas` schema (11 tables), RLS, private `dmeas-evidence` storage bucket, core workspace & change RPCs |
+| 2 | `supabase/add-features.sql` | Multilingual SOS table, SMS outbox, and incident Assistance messages |
+| 3 | `supabase/add-responders.sql` | 4th role (`responder`), 6-step field progress, team availability, and multi-team incident dispatch |
+| 4 | `supabase/add-messages.sql` | Base Messages Hub tables (`dmeas.direct_messages`, `dmeas.dm_reads`) & read-receipt RPC (`dmeas_dm_read`) |
+| 5 | `supabase/add-sos-workflow.sql` | SOS call-confirmation workflow & Authority SOS-to-incident dispatch |
+| 6 | `supabase/add-profile-gamify.sql` | Editable user profiles (`phone`, `district`, `bio`) & Preparedness Readiness Hub XP/badges/streaks |
+| 7 | `supabase/add-sos-media-auto-alerts.sql` | Photo/video uploads on SOS + automatic early-warning geo-targeted alerts on incident submission |
+| 8 | `supabase/add-departments.sql` | 5th role (`department`) for the 5 official Government Department Portals & multi-department incident routing |
+| 9 | `supabase/harden-nfr.sql` | Nationwide 25-district scalability indexes, full RLS audit, and role-scoped Realtime subscriptions |
+| 10 | `supabase/add-officer-reporting.sql` | Real-time field disaster reporting RPC (`dmeas_report`) for Civilians, Authorities, and all 5 Department Portals |
+| 11 | `supabase/add-verified-alerts.sql` | Automatic multi-channel alert broadcast upon verification (`dmeas.inbox`, `dmeas.sms`, `dmeas.email_outbox`) with hazard-specific safety steps |
+| 12 | `supabase/harden-audit-and-rbac.sql` | Append-only tamper protection trigger on `dmeas.audit` + authenticated `login`/`logout` audit logging |
+| 13 | `supabase/add-interagency-collab.sql` | Self-contained Messaging Hub upgrade adding the **Inter-Agency Command Room** (`coordination`) and **Internal Emergency Announcements** (`dmeas.announcements`) |
+| 14 | `supabase/add-delivery-webhook.sql` | Delivery status tracking (`sent` / `failed` / `provider_ref`) and `service_role`-only RPC (`dmeas_mark_delivery`) for external SMS/Email delivery |
 
-Choose the GitHub repository and set Root Directory to portal, framework Vite, command npm run build and output dist. Set the two browser variables in Vercel before deployment. Use the final HTTPS origin as the Supabase Site URL and an allowed redirect. Keep the local redirect. Redeploy after changing variables. A course site with participant data should be restricted to authorised users. This application is a teaching project, not an operational warning service.
+### Promote the First System Administrator
+1. Register your administrator account on the website, confirm your email, and sign in once so your profile row is created.
+2. Open `supabase/first-admin.sql`, copy it into the SQL Editor, replace `REPLACE_WITH_YOUR_EMAIL` with your email (keeping quotes), and run once.
+3. Refresh the app — you now have full **Users** and **Activity log** access. From **Users → Manage access**, promote verified staff to **Authority**, **Department** (choosing one of the 5 departments), or **Emergency Responder** (linking a registered response team).
 
-This source is an AI-assisted starting point. Follow your course's rules, keep your own changes in Git and explain the parts you actually implement. No sample accounts, reports or recorded test outcomes are included.
+---
 
-## Emergency, language and help features
-Run supabase/add-features.sql once in the SQL Editor after setup.sql. Then: the red Emergency button works without signing in (English, Sinhala, Tamil), officers see SOS reports on Overview, report pages have Assistance messages, and Forgot password emails a reset link. SMS messages are queued in dmeas.sms; no gateway is connected.
+## 3. External SMS & Email Delivery (Edge Function)
+
+When a disaster is verified or an SOS is received, PostgreSQL atomically queues rows in `dmeas.sms` and `dmeas.email_outbox`. The included Supabase Edge Function **`supabase/functions/dispatch-alerts/index.ts`** delivers them externally via **Resend** (Email) and **Notify.lk** (Sri Lanka SMS) or **Twilio** (Global SMS).
+
+### Setup Steps
+1. Run `supabase/add-delivery-webhook.sql` in Supabase SQL Editor.
+2. Deploy the Edge Function from the `portal/` folder using the Supabase CLI:
+   ```bash
+   supabase functions deploy dispatch-alerts --no-verify-jwt
+   ```
+3. In **Supabase Dashboard → Edge Functions → Secrets**, add:
+   - `WEBHOOK_SECRET` — any strong random string
+   - **Email (Resend):** `RESEND_API_KEY`, `ALERT_FROM_EMAIL` (e.g. `DMEAS Alerts <onboarding@resend.dev>`)
+   - **SMS (Notify.lk for Sri Lanka):** `NOTIFYLK_USER_ID`, `NOTIFYLK_API_KEY`, `NOTIFYLK_SENDER_ID`
+   - *(Or for Twilio instead of Notify.lk)*: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`
+4. In **Supabase Dashboard → Database → Webhooks**, create two webhooks on **Insert** pointing to your deployed `dispatch-alerts` function URL with HTTP header `x-dmeas-webhook-secret: <YOUR_WEBHOOK_SECRET>`:
+   - Webhook 1: Table `dmeas.email_outbox` → Event `INSERT`
+   - Webhook 2: Table `dmeas.sms` → Event `INSERT`
+
+*(If no provider API keys are set yet, the function safely marks rows `queued_no_provider` instead of failing.)*
+
+---
+
+## 4. File Guide
+
+| Path | Responsibility |
+|---|---|
+| `src/main.jsx`, `src/App.jsx` | App shell, role navigation (5 roles / 5 department portals), multi-role Realtime push, offline snapshot cache, connection health pill, auth audit hooks |
+| `src/api.js` | Per-tab isolated Supabase Auth client, exponential-backoff retries, client-side photo compression, private signed evidence URLs, Sri Lanka 25-district & department constants |
+| `src/Incidents.jsx` | Real-time disaster reporting (25 districts, live media preview, GPS lock), Authority verification & multi-department routing, incident timeline & coordination chat |
+| `src/Department.jsx` | Dedicated dashboard for the 5 official Government Department Portals (routed incident queue, department team management & dispatch) |
+| `src/Responder.jsx` | Emergency Responder portal (6-step response progress, continuous live GPS `watchPosition` tracking, completion notes, availability status) |
+| `src/Geo.jsx` | Interactive Leaflet/OpenStreetMap + Satellite map with toggleable layers (*Affected zones, Evacuation routes, Shelters, Hospitals, Live response units*) and Sri Lanka pin picker |
+| `src/Operations.jsx` | Verified Alerts with hazard-specific safety & evacuation actions, saved civilian location, Shelters & Hospitals management, Admin Users (with role filters) & exportable Activity Log |
+| `src/Messages.jsx` | Live Messages Hub: Internal Emergency Announcements & linked incident briefings, Inter-Agency Command Room, Team Dispatch channels, and Civilian Help Desk |
+| `src/Help.jsx` | Floating multilingual Emergency SOS & Help drawer (English, සිංහල, தமிழ்) with photo/video upload, Authority SOS call-confirmation queue, and Assistance chat |
+| `src/Analytics.jsx` | Executive dashboard: disaster trend line chart, verification/arrival/resolution response times, high-risk district scoring, shelter/hospital & team utilization, CSV & Print/PDF export |
+| `src/Profile.jsx`, `src/Preparedness.jsx` | Editable user profiles and interactive Readiness Hub gamification (checklists, quizzes, badges, streaks) |
+| `src/ui.jsx`, `src/index.css` | Shared accessible UI components (`48 px` tap targets) and Tailwind CSS v4 styles |
+| `public/manifest.webmanifest`, `public/icon.svg` | Installable Mobile Web App (PWA) manifest & home-screen icon |
+| `vercel.json` | Production security headers (`HSTS`, `X-Frame-Options: DENY`, `Permissions-Policy`) & SPA routing |
+| `supabase/*.sql` | Complete, idempotent PostgreSQL schema, RLS policies, indexes, triggers, and `SECURITY DEFINER` RPCs |
+| `supabase/functions/dispatch-alerts/index.ts` | Supabase Edge Function for external Email (Resend) & SMS (Notify.lk / Twilio) delivery |
+
+---
+
+## 5. Deploy on Vercel
+
+1. Import your GitHub repository in Vercel and configure:
+   - **Root Directory:** `portal`
+   - **Framework Preset:** `Vite`
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+2. Under **Settings → Environment Variables (Production)**, add:
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_PUBLISHABLE_KEY`
+3. Deploy (or **Redeploy** with *Use existing Build Cache* unchecked after editing env vars).
+4. Add your live Vercel domain to **Supabase → Authentication → URL Configuration** (`Site URL` and `Redirect URLs`).
+
+---
+
+*DMEAS is developed as an academic disaster management coursework project. In any real life-threatening emergency in Sri Lanka, dial **119**, **1990**, **110**, or **117** directly.*
