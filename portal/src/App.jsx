@@ -532,7 +532,22 @@ function Shell({ userId }) {
       saving.current = false
     }
   }
-  const signOut = () => {
+    useEffect(() => {
+    if (!data?.me?.id) return
+    if (window.sessionStorage.getItem('dmeas-login-logged') === data.me.id) return
+    window.sessionStorage.setItem('dmeas-login-logged', data.me.id)
+    void db.rpc('dmeas_log_auth', { p_event: 'login' }).then(
+      () => {},
+      () => {},
+    )
+  }, [data?.me?.id])
+  const signOut = async () => {
+    try {
+      await db.rpc('dmeas_log_auth', { p_event: 'logout' })
+    } catch {
+      // Ignore if audit RPC is not installed yet
+    }
+    window.sessionStorage.removeItem('dmeas-login-logged')
     clearWorkspaceCache()
     return db.auth.signOut({ scope: 'local' })
   }

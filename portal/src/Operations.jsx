@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MapPin, Plus, Check, ShieldAlert, House } from 'lucide-react'
+import { MapPin, Plus, Check, ShieldAlert, House, Download } from 'lucide-react'
 import { Badge, Empty, Select, Timeline } from './ui'
 import { Picker } from './Geo'
 import { DEPARTMENTS, change, activeAssignment, distance, readable, values, when } from './api'
@@ -643,65 +643,232 @@ function AccountForm({ person, teams, busy, run }) {
 
 export function People({ data, busy, run }) {
   const [query, filter] = useState('')
+  const [roleFilter, setRoleFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState('')
+
+  const counts = {
+    civilian: data.people.filter((p) => p.role === 'civilian').length,
+    authority: data.people.filter((p) => p.role === 'authority').length,
+    department: data.people.filter((p) => p.role === 'department').length,
+    responder: data.people.filter((p) => p.role === 'responder').length,
+    admin: data.people.filter((p) => p.role === 'admin').length,
+    suspended: data.people.filter((p) => !p.enabled).length,
+  }
+
+  const visible = data.people.filter((p) => {
+    if (roleFilter && p.role !== roleFilter) return false
+    if (statusFilter === 'active' && !p.enabled) return false
+    if (statusFilter === 'suspended' && p.enabled) return false
+    return (p.name + ' ' + p.email + ' ' + (p.department || ''))
+      .toLowerCase()
+      .includes(query.toLowerCase())
+  })
+
   return (
     <div className="stack">
-      <input
-        type="search"
-        placeholder="Search by name or email"
-        value={query}
-        onChange={(e) => filter(e.target.value)}
-      />
-      {data.people
-        .filter((p) => (p.name + ' ' + p.email).toLowerCase().includes(query.toLowerCase()))
-        .map((p) => {
-          const team = p.team ? data.teams.find((t) => t.id === p.team) : null
-          return (
-            <article
-              key={p.id + p.role + p.enabled + (p.team || '') + (p.department || '')}
-              className="panel pad stack"
-            >
-              <div className="line">
-                <span className="mr-auto">
-                  <h3>{p.name}</h3>
-                  <span className="quiet break-all">{p.email}</span>
-                  {p.department && <p className="quiet">Department Portal: {p.department}</p>}
-                  {team && (
-                    <p className="quiet">
-                      Team: {team.name} · {team.department}
-                    </p>
-                  )}
-                </span>
-                <Badge value={p.role} />
-                <Badge value={p.enabled ? 'active' : 'suspended'} />
-              </div>
-              {p.role !== 'admin' && (
-                <details>
-                  <summary className="link">Manage access</summary>
-                  <AccountForm person={p} teams={data.teams} busy={busy} run={run} />
-                </details>
-              )}
-            </article>
-          )
-        })}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        {[
+          ['Civilians', counts.civilian, 'civilian'],
+          ['Authorities', counts.authority, 'authority'],
+          ['Departments', counts.department, 'department'],
+          ['Responders', counts.responder, 'responder'],
+          ['Admins', counts.admin, 'admin'],
+          ['Suspended', counts.suspended, 'suspended'],
+        ].map(([label, n, key]) => (
+          <button
+            key={label}
+            type="button"
+            onClick={() => {
+              if (key === 'suspended') {
+                setRoleFilter('')
+                setStatusFilter((s) => (s === 'suspended' ? '' : 'suspended'))
+              } else {
+                setStatusFilter('')
+                setRoleFilter((r) => (r === key ? '' : key))
+              }
+            }}
+            className={
+              'panel p-3.5 text-left stack gap-0.5 hover:bg-slate-50 ' +
+              (roleFilter === key || (key === 'suspended' && statusFilter === 'suspended')
+                ? 'border-sea bg-teal-50/40'
+                : '')
+            }
+          >
+            <small>{label}</small>
+            <b className="text-xl">{n}</b>
+          </button>
+        ))}
+      </div>
+
+      <div className="panel pad grid sm:grid-cols-3 gap-3">
+        <input
+          type="search"
+          aria-label="Search users"
+          placeholder="Search by name, email or department"
+          value={query}
+          onChange={(e) => filter(e.target.value)}
+        />
+        <select
+          aria-label="Filter by role"
+          value={roleFilter}
+          onChange={(e) => setRoleFilter(e.target.value)}
+        >
+          <option value="">All roles</option>
+          {['civilian', 'authority', 'department', 'responder', 'admin'].map((r) => (
+            <option key={r} value={r}>
+              {readable(r)}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Filter by account status"
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+        >
+          <option value="">All statuses</option>
+          <option value="active">Active</option>
+          <option value="suspended">Suspended</option>
+        </select>
+      </div>
+
+      {!visible.length && (
+        <div className="panel">
+          <Empty>No matching user accounts.</Empty>
+        </div>
+      )}
+
+      {visible.map((p) => {
+        const team = p.team ? data.teams.find((t) => t.id === p.team) : null
+        return (
+          <article
+            key={p.id + p.role + p.enabled + (p.team || '') + (p.department || '')}
+            className="panel pad stack"
+          >
+            <div className="line">
+              <span className="mr-auto">
+                <h3>{p.name}</h3>
+                <span className="quiet break-all">{p.email}</span>
+                {p.department && <p className="quiet">Department Portal: {p.department}</p>}
+                {team && (
+                  <p className="quiet">
+                    Team: {team.name} · {team.department}
+                  </p>
+                )}
+              </span>
+              <Badge value={p.role} />
+              <Badge value={p.enabled ? 'active' : 'suspended'} />
+            </div>
+            {p.role !== 'admin' && (
+              <details>
+                <summary className="link">Manage access</summary>
+                <AccountForm person={p} teams={data.teams} busy={busy} run={run} />
+              </details>
+            )}
+          </article>
+        )
+      })}
     </div>
   )
 }
 
+function csvSafe(v) {
+  const s = String(v ?? '')
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
+}
+
 export function Audit({ data }) {
+  const [query, setQuery] = useState('')
+  const [action, setAction] = useState('')
+
+  const peopleById = new Map(data.people.map((p) => [p.id, p]))
+  const actions = [...new Set(data.logs.map((l) => l.action).filter(Boolean))].sort()
+
+  const rows = data.logs.filter((l) => {
+    if (action && l.action !== action) return false
+    if (!query.trim()) return true
+    const actor = peopleById.get(l.actor)
+    return [actor?.name, actor?.email, actor?.role, l.action, l.reason, l.target]
+      .join(' ')
+      .toLowerCase()
+      .includes(query.trim().toLowerCase())
+  })
+
+  function exportCsv() {
+    const header = ['id', 'created', 'actor_name', 'actor_role', 'action', 'reason', 'target']
+    const lines = [
+      header.join(','),
+      ...rows.map((l) => {
+        const actor = peopleById.get(l.actor)
+        return [
+          l.id,
+          l.created,
+          actor?.name || l.actor,
+          actor?.role || '',
+          l.action,
+          l.reason || '',
+          l.target || '',
+        ]
+          .map(csvSafe)
+          .join(',')
+      }),
+    ]
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(
+      new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }),
+    )
+    a.download = `DMEAS-audit-log-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  }
+
   return (
-    <div className="panel divide-y divide-edge">
-      {!data.logs.length && <Empty>No recorded actions yet.</Empty>}
-      {data.logs.map((l) => (
-        <div key={l.id} className="p-4 stack gap-1">
-          <div className="line">
-            <b>{data.people.find((p) => p.id === l.actor)?.name}</b>
-            <Badge value={l.action} />
-            <small>{when(l.created)}</small>
-          </div>
-          {l.reason && <p className="break-words quiet">{l.reason}</p>}
-          <small className="break-all">Record {l.target}</small>
-        </div>
-      ))}
+    <div className="stack">
+      <div className="panel pad flex flex-wrap items-center gap-3">
+        <input
+          type="search"
+          aria-label="Search activity logs"
+          placeholder="Search actor, action, reason or record ID"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          className="flex-1 min-w-52"
+        />
+        <select
+          aria-label="Filter by action"
+          value={action}
+          onChange={(e) => setAction(e.target.value)}
+          className="w-auto min-w-44"
+        >
+          <option value="">All actions ({data.logs.length})</option>
+          {actions.map((a) => (
+            <option key={a} value={a}>
+              {readable(a)}
+            </option>
+          ))}
+        </select>
+        <button type="button" className="action" onClick={exportCsv} disabled={!rows.length}>
+          <Download size={16} />
+          Export audit CSV
+        </button>
+      </div>
+
+      <div className="panel divide-y divide-edge">
+        {!rows.length && <Empty>No recorded actions match your filters.</Empty>}
+        {rows.map((l) => {
+          const actor = peopleById.get(l.actor)
+          return (
+            <div key={l.id} className="p-4 stack gap-1">
+              <div className="line">
+                <b>{actor?.name || 'System user'}</b>
+                {actor?.role && <Badge value={actor.role} />}
+                <Badge value={l.action} />
+                <small>{when(l.created)}</small>
+              </div>
+              {l.reason && <p className="break-words quiet">{l.reason}</p>}
+              <small className="break-all">Record {l.target}</small>
+            </div>
+          )
+        })}
+      </div>
     </div>
   )
 }
