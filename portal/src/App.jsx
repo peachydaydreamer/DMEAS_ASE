@@ -22,18 +22,23 @@ import {
   MessageSquare,
   Award,
   UserCircle,
+  Wifi,
+  WifiOff,
 } from 'lucide-react'
-import { db, readable, workspace } from './api'
+import { cachedWorkspace, clearWorkspaceCache, db, readable, workspace } from './api'
 import { Brand } from './ui'
 import { Reports, ReportList, Incident, NewReport } from './Incidents'
 import { Location, Shelters, Teams, Alerts, People, Audit } from './Operations'
 import { ResponderHome, ResponderAssignments } from './Responder'
+import { DepartmentHome } from './Department'
 import { Messages } from './Messages'
 import { Profile } from './Profile'
-import { Preparedness } from './Preparedness'
 import { IncidentMap } from './Geo'
 import { SosList, Assist } from './Help'
 const Analytics = lazy(() => import('./Analytics'))
+const Preparedness = lazy(() =>
+  import('./Preparedness').then((m) => ({ default: m.Preparedness })),
+)
 
 const pages = {
   home: ['Overview', LayoutDashboard],
@@ -56,6 +61,8 @@ const pages = {
 function navigation(role) {
   if (role === 'responder')
     return ['home', 'assignments', 'messages', 'preparedness', 'map', 'shelters', 'profile']
+  if (role === 'department')
+    return ['home', 'reports', 'teams', 'messages', 'preparedness', 'map', 'shelters', 'profile']
   const items = ['home', 'reports', 'messages', 'preparedness', 'map', 'alerts', 'shelters']
   if (role === 'civilian') items.push('location')
   else items.push('teams', 'analytics')
@@ -139,7 +146,11 @@ function Auth() {
     e.preventDefault()
     const f = new FormData(e.currentTarget),
       email = f.get('email').trim(),
-      password = f.get('password')
+      password = String(f.get('password') || '')
+    if (register && (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password))) {
+      setMessage('Use at least 8 characters with both letters and numbers.')
+      return
+    }
     setPending(true)
     setMessage('')
     try {
@@ -203,7 +214,9 @@ function Auth() {
             required
             minLength={register ? 8 : 1}
             autoComplete={register ? 'new-password' : 'current-password'}
-            placeholder={register ? 'At least 8 characters' : 'Enter your password'}
+            placeholder={
+              register ? 'At least 8 characters (letters + numbers)' : 'Enter your password'
+            }
           />
         </label>
         {message && (
@@ -325,12 +338,14 @@ function Dashboard({ data, go, open }) {
   )
 }
 function Shell({ userId }) {
-  const [data, setData] = useState(null),
+  const [data, setData] = useState(() => cachedWorkspace(userId)),
     [page, setPage] = useState('home'),
     [id, select] = useState(null)
   const [error, fail] = useState(''),
     [notice, tell] = useState(''),
     [busy, setBusy] = useState(false)
+  const [online, setOnline] = useState(() => navigator.onLine)
+  const [realtimeLive, setRealtimeLive] = useState(false)
   const generation = useRef(0),
     saving = useRef(false)
   const refresh = useCallback(async () => {
@@ -343,7 +358,10 @@ function Shell({ userId }) {
       }
     } catch (e) {
       if (current !== generation.current) return
-      if (e.message?.includes('suspended') || e.code === 'PGRST301') setData(null)
+        if (e.message?.includes('suspended') || e.code === 'PGRST301') {
+        clearWorkspaceCache()
+        setData(null)
+      }
       fail(
         e.message?.includes('suspended')
           ? e.message
@@ -352,8 +370,24 @@ function Shell({ userId }) {
     }
   }, [])
   useEffect(() => {
+    const onOnline = () => {
+      setOnline(true)
+      if (!saving.current) refresh()
+    }
+    const onOffline = () => {
+      setOnline(false)
+      setRealtimeLive(false)
+    }
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+    }
+  }, [refresh])
+  useEffect(() => {
     const tick = () => {
-      if (!document.hidden && !saving.current) refresh()
+      if (!document.hidden && !saving.current && navigator.onLine) refresh()
     }
     const t = setTimeout(tick, 0),
       timer = setInterval(tick, 15000)
@@ -365,24 +399,102 @@ function Shell({ userId }) {
       generation.current = 0
     }
   }, [refresh])
-  // A new inbox row signals an update. Re-fetch with the current user's permissions.
+  // Role-scoped real-time push notifications (WebSocket + automatic 15s polling fallback)
+  const userRole = data?.me.role
   useEffect(() => {
-    if (data?.me.role !== 'civilian') return
-    const ch = db
-      .channel('inbox-' + userId)
-      .on(
+    if (!userRole) return
+    function notifyRealTime(title, body) {
+      try {
+        const Ctx = window.AudioContext || window.webkitAudioContext
+        if (Ctx) {
+          const ctx = new Ctx()
+          const osc = ctx.createOscillator()
+          const gain = ctx.createGain()
+          osc.type = 'sine'
+          osc.frequency.setValueAtTime(880, ctx.currentTime)
+          osc.frequency.setValueAtTime(660, ctx.currentTime + 0.16)
+          gain.gain.setValueAtTime(0.12, ctx.currentTime)
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45)
+          osc.connect(gain)
+          gain.connect(ctx.destination)
+          osc.start()
+          osc.stop(ctx.currentTime + 0.45)
+        }
+      } catch {
+        // Browser may block autoplay sound before user interaction
+      }
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(title, { body })
+      }
+    }
+
+    const ch = db.channel('dmeas-live-' + userRole + '-' + userId)
+    if (userRole === 'civilian') {
+      ch.on(
         'postgres_changes',
         { event: 'INSERT', schema: 'dmeas', table: 'inbox', filter: 'person=eq.' + userId },
         () => {
           if (!saving.current) refresh()
-          tell('A new area alert is available. Open Alerts to see the details.')
+          notifyRealTime(
+            '🚨 DMEAS Nearby Disaster Alert',
+            'A disaster was just reported in your area. Open Alerts to see the affected zone and safety guidance.',
+          )
+          tell('🚨 Nearby disaster alert! Open Alerts to view the affected area and safety guidance.')
         },
       )
-      .subscribe()
+      } else if (userRole === 'authority' || userRole === 'admin') {
+      ch.on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'dmeas', table: 'sos' },
+        () => {
+          if (!saving.current) refresh()
+          notifyRealTime(
+            '🆘 New Emergency SOS Received',
+            'A civilian submitted an emergency SOS report. Call back immediately to confirm and forward.',
+          )
+          tell('🆘 New emergency SOS received! Call the reporter immediately to confirm.')
+        },
+      ).on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'dmeas', table: 'incidents' },
+        () => {
+          if (!saving.current) refresh()
+          tell('📋 A new disaster report was submitted and added to the queue.')
+        },
+      )
+    } else if (userRole === 'department') {
+      ch.on(
+        'postgres_changes',
+        { event: '*', schema: 'dmeas', table: 'incidents' },
+        () => {
+          if (!saving.current) refresh()
+          notifyRealTime(
+            '🚨 Department Dispatch Alert',
+            'An incident has been routed or updated for your department portal.',
+          )
+          tell('🚨 An incident was routed or updated for your department.')
+        },
+      )
+    } else if (userRole === 'responder') {
+      ch.on(
+        'postgres_changes',
+        { event: '*', schema: 'dmeas', table: 'assignments' },
+        () => {
+          if (!saving.current) refresh()
+          notifyRealTime(
+            '🚒 Emergency Team Assignment',
+            'Your response team has a new or updated incident assignment.',
+          )
+          tell('🚒 Your response team has a new or updated assignment.')
+        },
+      )
+    }
+
+    ch.subscribe((status) => setRealtimeLive(status === 'SUBSCRIBED'))
     return () => {
       void db.removeChannel(ch)
     }
-  }, [data?.me.role, userId, refresh])
+   }, [userRole, userId, refresh])
   useEffect(() => {
     if (!notice) return
     const t = setTimeout(() => tell(''), 4500)
@@ -420,7 +532,10 @@ function Shell({ userId }) {
       saving.current = false
     }
   }
-  const signOut = () => db.auth.signOut({ scope: 'local' })
+  const signOut = () => {
+    clearWorkspaceCache()
+    return db.auth.signOut({ scope: 'local' })
+  }
   if (!data)
     return (
       <Welcome>
@@ -443,11 +558,16 @@ function Shell({ userId }) {
     )
   const role = data.me.role,
     nav = navigation(role)
-  const canReport = role === 'civilian' || role === 'authority'
+  const canReport = ['civilian', 'authority', 'department'].includes(role)
   const current =
       nav.includes(page) || page === 'incident' || (page === 'report' && canReport) ? page : 'home'
   const Screen = {
-    home: role === 'responder' ? ResponderHome : Dashboard,
+    home:
+      role === 'responder'
+        ? ResponderHome
+        : role === 'department'
+          ? DepartmentHome
+          : Dashboard,
     assignments: ResponderAssignments,
     reports: Reports,
     map: IncidentMap,
@@ -466,7 +586,13 @@ function Shell({ userId }) {
   }[current]
   const unread = data.alerts.filter((a) => a.active && !a.seen).length
   const roleLabel =
-    role === 'admin' ? 'System admin' : role === 'responder' ? 'Emergency responder' : role
+    role === 'admin'
+      ? 'System admin'
+      : role === 'responder'
+        ? 'Emergency responder'
+        : role === 'department'
+          ? data.me.department || 'Department portal'
+          : role
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[235px_minmax(0,1fr)]">
       <aside className="bg-ink text-white p-4 lg:p-5 lg:pb-20 lg:sticky top-0 lg:h-dvh flex flex-col lg:overflow-y-auto">
@@ -550,6 +676,26 @@ function Shell({ userId }) {
             <h1>{pages[current][0]}</h1>
           </div>
           <div className="line">
+            <span
+              className={
+                'inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold border ' +
+                (!online
+                  ? 'border-rose-200 bg-rose-50 text-rose-800'
+                  : realtimeLive
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                    : 'border-edge bg-white text-slate-600')
+              }
+              title={
+                !online
+                  ? 'No internet connection — showing cached data'
+                  : realtimeLive
+                    ? 'Real-time push notifications connected'
+                    : 'Connected with automatic 15-second sync'
+              }
+            >
+              {!online ? 'Offline' : realtimeLive ? 'Live' : 'Synced'}
+            </span>
+              {online ? <Wifi size={14} /> : <WifiOff size={14} />}
             <button
               className="soft"
               title="Refresh"
@@ -569,6 +715,16 @@ function Shell({ userId }) {
             )}
           </div>
         </header>
+        {!online && (
+          <div
+            role="alert"
+            className="rounded-xl border border-amber-300 bg-amber-50 p-4 mb-4 text-sm text-amber-950"
+          >
+            <b>You are offline.</b> Showing your last synced workspace snapshot. New submissions
+            will resume automatically when your connection returns — in a life-threatening
+            emergency, call <b>119</b>, <b>1990</b>, <b>110</b>, or <b>117</b>.
+          </div>
+        )}
         {(error || notice) && (
           <button
             className={
@@ -596,7 +752,7 @@ function Shell({ userId }) {
         {['authority', 'admin'].includes(role) && (
           <SosList data={data} open={open} refresh={refresh} />
         )}
-        <Suspense fallback={<p>Loading charts…</p>}>
+        <Suspense fallback={<p className="quiet">Loading view…</p>}>
           <Screen
             key={current === 'incident' ? id : current}
             {...{ data, go, open, run, busy, id, refresh, large: true }}

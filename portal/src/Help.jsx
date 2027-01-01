@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { RECOMMENDED_TEAMS, activeAssignment, db, when } from './api'
+import { DEPARTMENTS, PRIMARY_DEPARTMENT, attachment, db, uploadSosEvidence, when } from './api'
 
 // order: English, Sinhala, Tamil
 const L = {
@@ -24,6 +24,10 @@ const L = {
   '2. Where are you?': ['2. ඔබ සිටින්නේ කොහේද?', '2. நீங்கள் எங்கே இருக்கிறீர்கள்?'],
   'Town or landmark': ['නගරය හෝ ස්ථානය', 'நகரம் அல்லது அடையாள இடம்'],
   '3. Your phone number': ['3. ඔබේ දුරකථන අංකය', '3. உங்கள் தொலைபேசி எண்'],
+  '4. Photo or video (optional)': [
+    '4. ඡායාරූපයක් හෝ වීඩියෝවක් (විකල්ප)',
+    '4. புகைப்படம் அல்லது வீடியோ (விருப்பம்)',
+  ],
   'SEND REPORT': ['වාර්තාව යවන්න', 'அறிக்கையை அனுப்பு'],
   pick_type: [
     'කරුණාකර ඉහත සිදුවන්නේ කුමක්ද යන්න තෝරන්න.',
@@ -44,14 +48,14 @@ const L = {
   hint: [
     'වාර්තාව යැවූ පසු නිලධාරියෙක් ඔබට අමතා තහවුරු කර මුදාගැනීමේ කණ්ඩායම එවනු ඇත. ක්ෂණික ජීවිත අවදානමක් නම් 119 අමතන්න.',
     'அறிக்கை அனுப்பிய பிறகு அதிகாரி உங்களை அழைத்து உறுதிசெய்து மீட்புக் குழுவை அனுப்புவார். உடனடி உயிருக்கு ஆபத்து என்றால் 119 ஐ அழைக்கவும்.',
-    ],
-  h1: ['හදිසියකදී: හදිසි අවස්ථාව බොත්තම ඔබන්න.', 'அவசரத்தில்: அவசரநிலை பொத்தானை அழுத்தவும்.'],
-  h2: ['සිදුවීම තෝරා, දුරකථන අංකය ලියා, යවන්න.', 'நிகழ்வைத் தேர்ந்து, தொலைபேசி எண்ணை எழுதி, அனுப்பவும்.'],
+  ],
+  h1: ['හදිසියකදී: හදිසි අවස්ථාව බොත්තම ඔබන්න.', 'அவசரநிலையில், சிவப்பு அவசர பொத்தானை (Emergency button) அழுத்தவும்.'],
+  h2: ['සිදුවීම තෝරා, දුරකථන අංකය ලියා, යවන්න.', 'என்ன நடக்கிறது என்பதைத் தெரிவு செய்து, உங்கள் இடம் மற்றும் தொலைபேசி இலக்கத்தை உள்ளிட்டு அனுப்பவும்.'],
   h3: [
     'ගිණුමක් සමඟ ඔබට වාර්තා බලා නිලධාරීන්ට පණිවිඩ යැවිය හැක.',
-    'கணக்கு இருந்தால் அறிக்கைகளைப் பார்த்து அதிகாரிகளுக்குச் செய்தி அனுப்பலாம்.',
+    'ஒரு கணக்கு (Account) இருந்தால், உங்கள் முறைப்பாடுகளைப் பின்தொடரவும் அதிகாரிகளுக்குச் செய்தி அனுப்பவும் முடியும்.',
   ],
-}
+  }
 
 const EN = {
   pick_type: 'Please select what is happening in Step 1 before sending.',
@@ -84,14 +88,14 @@ export default function Help() {
   const [msg, say] = useState('')
   const [sentInfo, setSentInfo] = useState(null)
   const [busy, wait] = useState(false)
-
+  
   const t = (k) => (lang ? L[k]?.[lang - 1] || EN[k] || k : EN[k] || k)
-
+  
   useEffect(() => {
     const sub = db?.auth.onAuthStateChange((e) => e === 'PASSWORD_RECOVERY' && show('password'))
     return () => sub?.data.subscription.unsubscribe()
   }, [])
-
+  
   useEffect(() => {
     if (!view) return
     const onKey = (e) => {
@@ -100,7 +104,7 @@ export default function Help() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [view])
-  
+
   function emergency() {
     show('sos')
     say('')
@@ -110,7 +114,7 @@ export default function Help() {
     setGps('searching')
     if (!navigator.geolocation) return setGps('none')
     navigator.geolocation.getCurrentPosition(
-       (p) => {
+      (p) => {
         setPos(p.coords)
         setGps('found')
       },
@@ -125,6 +129,7 @@ export default function Help() {
     const f = new FormData(form)
     const phone = String(f.get('phone') || '').replace(/[\s-]/g, '')
     const place = String(f.get('place') || '').trim()
+    const file = f.get('file')
     setSentInfo(null)
     if (!type) return say(t('pick_type'))
     if (!/^\+?[0-9]{9,15}$/.test(phone)) return say(t('bad_phone'))
@@ -132,21 +137,25 @@ export default function Help() {
     if (!db) return say('Not connected. Please call 119.')
     wait(true)
     say('')
-    const { data, error } = await db.rpc('dmeas_sos', {
-      category: type,
-      phone,
-      place: place || null,
-      lat: pos?.latitude ?? null,
-      lng: pos?.longitude ?? null,
-    })
-    wait(false)
-    if (error) {
-      say(error.message + ' (119)')
-      return
+    try {
+      const evidence = file && file.size > 0 ? await uploadSosEvidence(file) : null
+      const { data, error } = await db.rpc('dmeas_sos', {
+        category: type,
+        phone,
+        place: place || null,
+        lat: pos?.latitude ?? null,
+        lng: pos?.longitude ?? null,
+        evidence,
+      })
+      if (error) throw error
+      setSentInfo({ id: data, phone, hasMedia: Boolean(evidence) })
+      pick('')
+      form.reset()
+    } catch (err) {
+      say((err?.message || 'Could not send report.') + ' (119)')
+    } finally {
+      wait(false)
     }
-    setSentInfo({ id: data, phone })
-    pick('')
-    form.reset()
   }
 
   async function password(e) {
@@ -223,7 +232,7 @@ export default function Help() {
               <form onSubmit={password} className="stack">
                 <h2 id="dmeas-help-title">New password</h2>
                 <label>
-                  New password
+                                    New password
                   <input type="password" name="password" minLength={8} required />
                 </label>
                 <button className="action">Change password</button>
@@ -299,7 +308,7 @@ export default function Help() {
                     ))}
                   </div>
                   <label>
-                   {t('2. Where are you?')}{' '}
+                    {t('2. Where are you?')}{' '}
                     {gpsState === 'found' ? '✅' : gpsState === 'searching' ? '…' : '✍️'}
                     <input
                       name="place"
@@ -318,6 +327,17 @@ export default function Help() {
                       placeholder="07X XXX XXXX"
                     />
                   </label>
+                  <label>
+                    {t('4. Photo or video (optional)')}
+                    <input
+                      type="file"
+                      name="file"
+                      accept="image/jpeg,image/png,image/webp,video/mp4,video/webm"
+                    />
+                  </label>
+                  <small className="text-xs text-slate-600">
+                    JPEG, PNG, WebP, MP4 or WebM up to 8 MB.
+                  </small>
                   <button
                     disabled={busy}
                     className="bg-rose-700 text-white rounded-lg min-h-16 text-2xl font-bold"
@@ -326,16 +346,43 @@ export default function Help() {
                   </button>
                   {msg && (
                     <p role="alert" className="font-bold text-rose-800 text-base">
-                    {msg}
+                      {msg}
                     </p>
                   )}
                   <p className="text-sm text-slate-600">{t('hint')}</p>
                 </form>
-              ))}  
+              ))}
           </div>
         </div>
       )}
     </>
+  )
+}
+
+function SosMedia({ file }) {
+  const [url, setUrl] = useState('')
+  const [err, setErr] = useState('')
+  async function show() {
+    try {
+      setUrl(await attachment(file))
+      setErr('')
+    } catch (e) {
+      setErr(e.message)
+    }
+  }
+  return (
+    <div className="stack gap-2">
+      <button type="button" className="soft justify-self-start" onClick={show}>
+        📎 {url ? 'Refresh' : 'View'} SOS photo / video
+      </button>
+      {err && <small className="text-rose-800">{err}</small>}
+      {url &&
+        (/\.(mp4|webm)$/i.test(file) ? (
+          <video controls src={url} className="max-h-72 rounded-lg" />
+        ) : (
+          <img alt="Emergency SOS evidence" src={url} className="max-h-72 object-contain rounded-lg" />
+        ))}
+    </div>
   )
 }
 
@@ -348,9 +395,9 @@ export function SosList({ data, open, refresh }) {
   const [confirming, setConfirming] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-
+  
   const isAuthority = data?.me?.role === 'authority'
-
+  
   const load = useCallback(async (done = null) => {
     if (!db) return
     const { data: res, error: err } = await db.rpc('dmeas_sos_list', { done })
@@ -373,18 +420,10 @@ export function SosList({ data, open, refresh }) {
     }
   }, [load])
 
-  const availableTeams = (data?.teams || []).filter(
-    (t) =>
-      t.enabled &&
-      (t.availability || 'available') === 'available' &&
-      !(data?.assignments || []).some((a) => a.team === t.id && activeAssignment(a)),
-  )
-
-  async function confirmAndDispatch(e, sos) {
+  async function confirmAndForward(e, sos) {
     e.preventDefault()
     if (!db) return
     const f = new FormData(e.currentTarget)
-    const teamVal = String(f.get('team') || '').trim()
     setBusy(true)
     setError('')
     const { data: incidentId, error: err } = await db.rpc('dmeas_sos_confirm', {
@@ -392,13 +431,13 @@ export function SosList({ data, open, refresh }) {
       p_district: String(f.get('district') || '').trim(),
       p_place: String(f.get('place') || '').trim(),
       p_notes: String(f.get('notes') || '').trim(),
-      p_team: teamVal || null,
+      p_department: String(f.get('department') || '').trim() || null,
     })
     setBusy(false)
     if (err) {
       setError(err.message)
       return
-    }
+    }  
     setConfirming(null)
     await load()
     await refresh?.()
@@ -406,12 +445,12 @@ export function SosList({ data, open, refresh }) {
   }
 
   if (!rows.length) return null
-
+  
   return (
     <section className="panel pad stack mb-4 border-2 border-rose-700 bg-rose-50/40">
       <div className="line justify-between">
         <h2 className="text-rose-900">
-          🆘 Incoming Emergency SOS Alerts ({rows.length}) — Call to confirm & dispatch
+          🆘 Incoming Emergency SOS Alerts ({rows.length}) — Call to confirm & forward to department
         </h2>
       </div>
       {error && (
@@ -424,10 +463,7 @@ export function SosList({ data, open, refresh }) {
         const lat = hasGps ? r.lat : 7.8731
         const lng = hasGps ? r.lng : 80.7718
         const mappedCat = SOS_TO_CATEGORY[r.category] || r.category
-        const recommended = RECOMMENDED_TEAMS[mappedCat] || []
-        const sortedTeams = [...availableTeams].sort(
-          (a, b) => Number(recommended.includes(b.department)) - Number(recommended.includes(a.department)),
-        )
+        const defaultDept = PRIMARY_DEPARTMENT[mappedCat] || 'Disaster Management Centre'
         const isOpen = confirming === r.id
 
         return (
@@ -454,7 +490,7 @@ export function SosList({ data, open, refresh }) {
                     rel="noreferrer"
                     href={`https://www.openstreetmap.org/?mlat=${lat}&mlon=${lng}#map=${hasGps ? 17 : 7}/${lat}/${lng}`}
                   >
-                     {hasGps ? 'View GPS pin ↗' : 'Placeholder pin ↗'}
+                    {hasGps ? 'View GPS pin ↗' : 'Placeholder pin ↗'}
                   </a>
                 </p>
               </div>
@@ -466,7 +502,7 @@ export function SosList({ data, open, refresh }) {
                     disabled={busy}
                     onClick={() => setConfirming(isOpen ? null : r.id)}
                   >
-                    {isOpen ? 'Close' : 'Confirm call & send team'}
+                    {isOpen ? 'Close' : 'Confirm call & forward'}
                   </button>
                   <button
                     type="button"
@@ -483,10 +519,11 @@ export function SosList({ data, open, refresh }) {
                 </div>
               )}
             </div>
-
+            {isAuthority && r.evidence && <SosMedia file={r.evidence} />}
+            
             {isAuthority && isOpen && (
               <form
-                onSubmit={(e) => confirmAndDispatch(e, r)}
+                onSubmit={(e) => confirmAndForward(e, r)}
                 className="stack gap-3 pt-3 border-t border-edge"
               >
                 <div className="pair">
@@ -499,7 +536,7 @@ export function SosList({ data, open, refresh }) {
                       maxLength={80}
                       placeholder="e.g. Colombo"
                     />
-                  </label>
+                    </label>
                   <label>
                     Confirmed location / landmark
                     <input
@@ -513,7 +550,7 @@ export function SosList({ data, open, refresh }) {
                 <label>
                   Call confirmation notes
                   <textarea
-                  name="notes"
+                    name="notes"
                     required
                     minLength={5}
                     maxLength={500}
@@ -521,26 +558,19 @@ export function SosList({ data, open, refresh }) {
                   />
                 </label>
                 <label>
-                  Dispatch response team immediately
-                  <select name="team" defaultValue={sortedTeams[0]?.id || ''}>
-                    <option value="">Confirm & open incident first (assign team there)</option>
-                    {sortedTeams.map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} · {t.department}
-                        {recommended.includes(t.department) ? ' (recommended)' : ''}
+                  Forward to Department Portal (to assign rescue team)
+                  <select name="department" required defaultValue={defaultDept}>
+                    {DEPARTMENTS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                        {d === defaultDept ? ' (recommended)' : ''}
                       </option>
                     ))}
                   </select>
-                </label>
-                {!sortedTeams.length && (
-                  <small className="text-amber-800">
-                    No available team is currently free. Confirming will still create the verified
-                    incident so you can assign a team as soon as one is ready.
-                  </small>
-                )}
+                </label>     
                 <div className="line">
                   <button className="action" disabled={busy}>
-                    {busy ? 'Confirming…' : 'Confirm emergency & dispatch team'}
+                    {busy ? 'Confirming…' : 'Confirm & forward to department'}
                   </button>
                   <button
                     type="button"
@@ -550,14 +580,14 @@ export function SosList({ data, open, refresh }) {
                   >
                     Cancel
                   </button>
-                </div>
+                   </div>
               </form>
             )}
           </div>
         )
       })}
     </section>
-    )
+  )
 }
 
 export function Assist({ report }) {
@@ -580,7 +610,7 @@ export function Assist({ report }) {
       clearTimeout(first)
       clearInterval(timer)
     }
-  }, [load])
+    }, [load])
   async function send(e) {
     e.preventDefault()
     const form = e.currentTarget

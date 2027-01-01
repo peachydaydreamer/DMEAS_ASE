@@ -24,7 +24,7 @@ export function Badge({ value }) {
     ? 'bg-rose-100 text-rose-900'
     : ['high', 'pending', 'received', 'standby'].includes(value)
       ? 'bg-amber-100 text-amber-900'
-      : ['accepted', 'en_route', 'on_scene', 'in_progress', 'responder'].includes(value)
+      : ['accepted', 'en_route', 'on_scene', 'in_progress', 'responder', 'department'].includes(value)
         ? 'bg-sky-100 text-sky-900'
         : ['verified', 'active', 'open', 'completed', 'under_control', 'available'].includes(value)
           ? 'bg-teal-100 text-teal-900'

@@ -5,7 +5,7 @@ import { Badge, Empty } from './ui'
 
 export function Messages({ data }) {
   const role = data.me.role
-  const isStaff = role === 'authority' || role === 'admin'
+  const isStaff = role === 'authority' || role === 'admin' || role === 'department'
   const canSend = role !== 'admin'
 
   const [inbox, setInbox] = useState(null)
@@ -15,6 +15,7 @@ export function Messages({ data }) {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  const [live, setLive] = useState(false)
   const bottomRef = useRef(null)
 
   const load = useCallback(async () => {
@@ -32,12 +33,21 @@ export function Messages({ data }) {
     const first = setTimeout(load, 0)
     const timer = setInterval(() => {
       if (!document.hidden) load()
-    }, 10000)
+    }, 15000)
+    const channel = db
+      ?.channel('dm-live-' + data.me.id)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'dmeas', table: 'direct_messages' },
+        () => load(),
+      )
+      .subscribe((status) => setLive(status === 'SUBSCRIBED'))
     return () => {
       clearTimeout(first)
       clearInterval(timer)
+      if (channel && db) void db.removeChannel(channel)
     }
-  }, [load])
+  }, [load, data.me.id])
 
   const threads = useMemo(() => {
     if (!inbox) return []
@@ -302,7 +312,27 @@ export function Messages({ data }) {
                   </div>
                   <p className="quiet">{activeThread.subtitle}</p>
                 </div>
-                {activeThread.availability && <Badge value={activeThread.availability} />}
+                <div className="line">
+                  <span
+                    className={
+                      'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ' +
+                      (live ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-200 text-slate-700')
+                    }
+                    title={
+                      live
+                        ? 'Real-time push channel connected'
+                        : 'Automatic 15-second sync fallback active'
+                    }
+                  >
+                    <span
+                      className={
+                        'rounded-full size-2 ' + (live ? 'bg-emerald-600' : 'bg-slate-500')
+                      }
+                    />
+                    {live ? 'Live' : 'Auto-sync'}
+                  </span>
+                  {activeThread.availability && <Badge value={activeThread.availability} />}
+                </div>
               </header>
 
               <div className="flex-1 overflow-y-auto p-4 stack gap-3">

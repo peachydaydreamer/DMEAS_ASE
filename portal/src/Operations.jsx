@@ -2,7 +2,34 @@ import { useState } from 'react'
 import { MapPin, Plus, Check } from 'lucide-react'
 import { Badge, Empty, Select, Timeline } from './ui'
 import { Picker } from './Geo'
-import { TEAM_TYPES, change, activeAssignment, distance, readable, values, when } from './api'
+import { DEPARTMENTS, change, activeAssignment, distance, readable, values, when } from './api'
+
+function NotificationOptIn() {
+  const supported = typeof window !== 'undefined' && 'Notification' in window
+  const [perm, setPerm] = useState(supported ? Notification.permission : 'unsupported')
+  if (!supported || perm === 'granted') return null
+  return (
+    <div className="panel pad line justify-between bg-amber-50 border-amber-200">
+      <p className="text-sm text-amber-950">
+        {perm === 'denied'
+          ? 'Browser notifications are blocked. Allow notifications in your browser settings to get instant popups for nearby disasters.'
+          : 'Enable browser notifications to receive instant real-time popups when a disaster is reported nearby.'}
+      </p>
+      {perm === 'default' && (
+        <button
+          type="button"
+          className="action shrink-0"
+          onClick={async () => {
+            const res = await Notification.requestPermission()
+            setPerm(res)
+          }}
+        >
+          Enable real-time notifications
+        </button>
+      )}
+    </div>
+  )
+}
 
 export function Location({ data, run, busy }) {
   const [point, pick] = useState(data.place)
@@ -15,48 +42,52 @@ export function Location({ data, run, busy }) {
     )
   }
   return (
-    <form className="panel pad stack max-w-3xl" onSubmit={save}>
-      <Picker point={point} onChange={pick} title="Where would you like to receive alerts?" />
-      <label className="tick">
-        <input type="checkbox" checked={enabled} onChange={(e) => toggle(e.target.checked)} />
-        Receive nearby alerts in the app
-      </label>
-      <p className="quiet">
-        This saves one point for nearby alerts and shelter distances. Your device is only located
-        when you press “Use my location”.
-      </p>
-      <div className="line">
-        <button className="action" disabled={!point || busy}>
-          Save location
-        </button>
-        {data.place && (
-          <button
-            type="button"
-            className="soft"
-            disabled={busy}
-            onClick={() => {
-              if (window.confirm('Remove your saved place and stop nearby alerts?'))
-                run(
-                  () => change('forget_location', {}),
-                  'Location removed',
-                  () => {
-                    pick(null)
-                    toggle(false)
-                  },
-                )
-            }}
-          >
-            Remove location
+    <div className="stack max-w-3xl">
+      <NotificationOptIn />
+      <form className="panel pad stack" onSubmit={save}>
+        <Picker point={point} onChange={pick} title="Where would you like to receive alerts?" />
+        <label className="tick">
+          <input type="checkbox" checked={enabled} onChange={(e) => toggle(e.target.checked)} />
+          Receive nearby alerts in the app
+        </label>
+        <p className="quiet">
+          This saves one point for nearby alerts and shelter distances. Your device is only located
+          when you press “Use my location”.
+        </p>
+        <div className="line">
+          <button className="action" disabled={!point || busy}>
+            Save location
           </button>
-        )}
-      </div>
-    </form>
+          {data.place && (
+            <button
+              type="button"
+              className="soft"
+              disabled={busy}
+              onClick={() => {
+                if (window.confirm('Remove your saved place and stop nearby alerts?'))
+                  run(
+                    () => change('forget_location', {}),
+                    'Location removed',
+                    () => {
+                      pick(null)
+                      toggle(false)
+                    },
+                  )
+              }}
+            >
+              Remove location
+            </button>
+          )}
+        </div>
+      </form>
+    </div>
   )
 }
 
 export function Alerts({ data, run, busy, open }) {
   return (
     <div className="stack w-full">
+      {data.me.role === 'civilian' && <NotificationOptIn />}
       {!data.alerts.length && (
         <div className="panel">
           <Empty>No alerts yet.</Empty>
@@ -72,7 +103,7 @@ export function Alerts({ data, run, busy, open }) {
           <h2>{a.title}</h2>
           <p>{a.body}</p>
           <p className="quiet">
-            {a.department} · {a.label} · {a.radius} km · {a.ended ? 'Ended' : 'Expires'}{' '}
+            {a.department} · {a.label} · {a.radius} km affected zone · {a.ended ? 'Ended' : 'Expires'}{' '}
             {when(a.ended || a.expires)}
           </p>
           <div className="line">
@@ -106,44 +137,53 @@ export function Alerts({ data, run, busy, open }) {
 }
 
 export function Teams({ data, run, busy, open }) {
+  const isDept = data.me.role === 'department'
+  const myDept = data.me.department
+  const visibleTeams = isDept
+    ? data.teams.filter((t) => t.department === myDept)
+    : data.teams
+
   return (
     <div className="stack">
-      {data.me.role === 'authority' && (
+      {isDept && myDept && (
         <form
           className="panel pad stack"
           onSubmit={(e) => {
             e.preventDefault()
             const f = e.currentTarget
             run(
-              () => change('team', values(f)),
-              'Team added',
+              () => change('team', { ...values(f), department: myDept }),
+              'Response team added to ' + myDept,
               () => f.reset(),
             )
           }}
         >
-          <h2>Add response team</h2>
-          <div className="pair">
-            <label>
-              Team name
-              <input
-                name="name"
-                minLength={2}
-                maxLength={80}
-                placeholder="e.g. Colombo Fire Unit 1"
-                required
-              />
-            </label>
-            <Select title="Response team type" name="department" items={TEAM_TYPES} />
-          </div>
+           <h2>Add {myDept} response team</h2>
+          <label className="max-w-md">
+            Team name
+            <input
+              name="name"
+              minLength={2}
+              maxLength={80}
+              placeholder="e.g. Colombo Unit 1"
+              required
+            />
+          </label>
+          <p className="quiet">
+            New teams are automatically registered under <b>{myDept}</b> and can only be dispatched
+            from this department portal.
+          </p>
           <button className="action justify-self-start" disabled={busy}>
             Add team
           </button>
         </form>
       )}
       <section className="panel divide-y divide-edge">
-        <h2 className="pad">Dispatch board</h2>
-        {!data.teams.length && <Empty>No teams registered.</Empty>}
-        {data.teams.map((t) => {
+        <h2 className="pad">
+          {isDept ? `${myDept} teams` : 'All department response teams (read-only)'}
+        </h2>
+        {!visibleTeams.length && <Empty>No teams registered.</Empty>}
+        {visibleTeams.map((t) => {
           const a = data.assignments.find((x) => x.team === t.id && activeAssignment(x))
           return (
             <div key={t.id} className="line p-4">
@@ -161,8 +201,10 @@ export function Teams({ data, run, busy, open }) {
           )
         })}
       </section>
-       <p className="quiet">
-        Authorities can assign one or more available teams from a verified incident.
+      <p className="quiet">
+        {isDept
+          ? `Assign available ${myDept} teams from any incident forwarded to your department.`
+          : 'Response teams are registered and dispatched exclusively from their respective Department Portal.'}
       </p>
     </div>
   )
@@ -413,6 +455,7 @@ function AccountForm({ person, teams, busy, run }) {
             change('account', {
               id: person.id,
               role,
+              department: role === 'department' ? d.department : null,
               team: role === 'responder' ? d.team : null,
               enabled: !!d.enabled,
               message: d.message,
@@ -428,13 +471,28 @@ function AccountForm({ person, teams, busy, run }) {
       <label>
         Role
         <select required name="role" value={role} onChange={(e) => setRole(e.target.value)}>
-          {['civilian', 'authority', 'responder'].map((r) => (
+            {['civilian', 'authority', 'department', 'responder'].map((r) => (
             <option key={r} value={r}>
               {readable(r)}
             </option>
           ))}
+        </select>
+      </label>
+      {role === 'department' && (
+        <label>
+          Assigned Department Portal
+          <select required name="department" defaultValue={person.department || ''}>
+            <option disabled value="">
+              Select one of the 5 departments…
+            </option>
+            {DEPARTMENTS.map((d) => (
+              <option key={d} value={d}>
+                {d}
+              </option>
+            ))}
           </select>
         </label>
+      )}
       {role === 'responder' && (
         <label>
           Assigned response team
@@ -452,7 +510,8 @@ function AccountForm({ person, teams, busy, run }) {
         )}
       {role === 'responder' && !teams.length && (
         <p className="quiet text-amber-800">
-          No response teams registered yet. An Authority must add a team under Dispatch first.
+          No response teams registered yet. A Department Officer must add a team under Dispatch
+          first.
         </p>
       )}
       <label className="tick">
@@ -488,11 +547,15 @@ export function People({ data, busy, run }) {
         .map((p) => {
           const team = p.team ? data.teams.find((t) => t.id === p.team) : null
           return (
-            <article key={p.id + p.role + p.enabled + (p.team || '')} className="panel pad stack">
+            <article
+              key={p.id + p.role + p.enabled + (p.team || '') + (p.department || '')}
+              className="panel pad stack"
+            >
               <div className="line">
                 <span className="mr-auto">
                   <h3>{p.name}</h3>
                   <span className="quiet break-all">{p.email}</span>
+                  {p.department && <p className="quiet">Department Portal: {p.department}</p>}
                   {team && (
                     <p className="quiet">
                       Team: {team.name} · {team.department}
