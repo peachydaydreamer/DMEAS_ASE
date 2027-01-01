@@ -24,7 +24,7 @@ import {
   UserCircle,
   Wifi,
   WifiOff,
-} from 'lucide-react'
+  } from 'lucide-react'
 import { cachedWorkspace, clearWorkspaceCache, db, readable, workspace } from './api'
 import { Brand } from './ui'
 import { Reports, ReportList, Incident, NewReport } from './Incidents'
@@ -43,6 +43,9 @@ const Preparedness = lazy(() =>
 const pages = {
   home: ['Overview', LayoutDashboard],
   assignments: ['My assignments', ClipboardCheck],
+  messages: ['Messages', MessageSquare],
+  preparedness: ['Readiness Hub', Award],
+  profile: ['My profile', UserCircle],
   reports: ['Reports', FileText],
   map: ['Incident map', MapIcon],
   alerts: ['Alerts', Bell],
@@ -54,15 +57,12 @@ const pages = {
   logs: ['Activity log', History],
   report: ['Report incident', Plus],
   incident: ['Incident details', FileText],
-  messages: ['Messages', MessageSquare],
-  preparedness: ['Readiness Hub', Award],
-  profile: ['My profile', UserCircle],
 }
 function navigation(role) {
   if (role === 'responder')
     return ['home', 'assignments', 'messages', 'preparedness', 'map', 'shelters', 'profile']
   if (role === 'department')
-    return ['home', 'reports', 'teams', 'messages', 'preparedness', 'map', 'shelters', 'profile']
+    return ['home', 'reports', 'teams', 'analytics', 'messages', 'preparedness', 'map', 'shelters', 'profile']
   const items = ['home', 'reports', 'messages', 'preparedness', 'map', 'alerts', 'shelters']
   if (role === 'civilian') items.push('location')
   else items.push('teams', 'analytics')
@@ -100,7 +100,7 @@ function Welcome({ children }) {
               />
             ))}
             <path
-              d="M0 250H500 M250 0V500 M70 70L430 430 M70 430L430 70"
+             d="M0 250H500 M250 0V500 M70 70L430 430 M70 430L430 70"
               stroke="#5fe5c6"
               opacity=".12"
             />
@@ -147,7 +147,7 @@ function Auth() {
     const f = new FormData(e.currentTarget),
       email = f.get('email').trim(),
       password = String(f.get('password') || '')
-    if (register && (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password))) {
+      if (register && (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password))) {
       setMessage('Use at least 8 characters with both letters and numbers.')
       return
     }
@@ -169,7 +169,7 @@ function Auth() {
         setMode(false)
         setMessage('Check your email for the confirmation link, then sign in.')
       }
-    } catch (err) {
+      } catch (err) {
       setMessage(err.message)
     } finally {
       setPending(false)
@@ -238,7 +238,7 @@ function Auth() {
             const { error } = await db.auth.resetPasswordForEmail(email, { redirectTo: location.origin })
             setMessage(error ? error.message : 'If the account exists, a reset link has been emailed.')
           }}
-        >
+           >
           Forgot password?
         </button>
       )}
@@ -327,13 +327,13 @@ function Dashboard({ data, go, open }) {
                 ? 'Nearby alerts enabled'
                 : 'Choose where to receive nearby alerts and find shelters.'}
             </p>
-          </div>
+            </div>
           <button className="soft" onClick={() => go('location')}>
             <MapPin size={17} />
             My location
           </button>
         </section>
-      )}
+      )}  
     </div>
   )
 }
@@ -358,7 +358,7 @@ function Shell({ userId }) {
       }
     } catch (e) {
       if (current !== generation.current) return
-        if (e.message?.includes('suspended') || e.code === 'PGRST301') {
+      if (e.message?.includes('suspended') || e.code === 'PGRST301') {
         clearWorkspaceCache()
         setData(null)
       }
@@ -436,13 +436,13 @@ function Shell({ userId }) {
         () => {
           if (!saving.current) refresh()
           notifyRealTime(
-            '🚨 DMEAS Nearby Disaster Alert',
+        '🚨 DMEAS Nearby Disaster Alert',
             'A disaster was just reported in your area. Open Alerts to see the affected zone and safety guidance.',
           )
           tell('🚨 Nearby disaster alert! Open Alerts to view the affected area and safety guidance.')
         },
       )
-      } else if (userRole === 'authority' || userRole === 'admin') {
+    } else if (userRole === 'authority' || userRole === 'admin') {
       ch.on(
         'postgres_changes',
         { event: 'INSERT', schema: 'dmeas', table: 'sos' },
@@ -494,7 +494,7 @@ function Shell({ userId }) {
     return () => {
       void db.removeChannel(ch)
     }
-   }, [userRole, userId, refresh])
+  }, [userRole, userId, refresh])
   useEffect(() => {
     if (!notice) return
     const t = setTimeout(() => tell(''), 4500)
@@ -519,7 +519,7 @@ function Shell({ userId }) {
     try {
       await fn()
       await refresh()
-      done?.()
+      done?.()  
       tell(success)
     } catch (e) {
       fail(
@@ -560,7 +560,7 @@ function Shell({ userId }) {
     nav = navigation(role)
   const canReport = ['civilian', 'authority', 'department'].includes(role)
   const current =
-      nav.includes(page) || page === 'incident' || (page === 'report' && canReport) ? page : 'home'
+    nav.includes(page) || page === 'incident' || (page === 'report' && canReport) ? page : 'home'
   const Screen = {
     home:
       role === 'responder'
@@ -569,6 +569,9 @@ function Shell({ userId }) {
           ? DepartmentHome
           : Dashboard,
     assignments: ResponderAssignments,
+    messages: Messages,
+    preparedness: Preparedness,
+    profile: Profile,
     reports: Reports,
     map: IncidentMap,
     report: NewReport,
@@ -576,13 +579,10 @@ function Shell({ userId }) {
     location: Location,
     alerts: Alerts,
     shelters: Shelters,
-    messages: Messages,
     people: People,
     analytics: Analytics,
     logs: Audit,
     teams: Teams,
-    preparedness: Preparedness,
-    profile: Profile,
   }[current]
   const unread = data.alerts.filter((a) => a.active && !a.seen).length
   const roleLabel =
@@ -674,7 +674,7 @@ function Shell({ userId }) {
           <div>
             <div className="tag text-sea mb-2">{readable(role)} · Sri Lanka</div>
             <h1>{pages[current][0]}</h1>
-          </div>
+            </div>
           <div className="line">
             <span
               className={
@@ -693,9 +693,9 @@ function Shell({ userId }) {
                     : 'Connected with automatic 15-second sync'
               }
             >
+              {online ? <Wifi size={14} /> : <WifiOff size={14} />}
               {!online ? 'Offline' : realtimeLive ? 'Live' : 'Synced'}
             </span>
-              {online ? <Wifi size={14} /> : <WifiOff size={14} />}
             <button
               className="soft"
               title="Refresh"
@@ -740,7 +740,7 @@ function Shell({ userId }) {
             {error ? <CircleAlert className="shrink-0" size={20} /> : <CheckCircle size={20} />}
             {error || notice} ×
           </button>
-        )}
+          )}
         {role === 'civilian' && unread > 0 && current !== 'alerts' && (
           <button
             className="panel pad mb-4 w-full text-left font-semibold text-amber-900"
@@ -764,11 +764,10 @@ function Shell({ userId }) {
         <p className="mt-5 text-xs text-slate-500 lg:hidden">
           Reporting here does not call emergency services. In danger? Call 119.
         </p>
-      </main>
+        </main>
     </div>
   )
 }
-
 export default function App() {
   const [session, setSession] = useState(undefined)
   useEffect(() => {
