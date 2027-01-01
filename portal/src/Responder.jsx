@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Activity,
   CheckCircle2,
   ClipboardList,
   House,
+  LocateFixed,
   MapPin,
+  Radio,
   ShieldAlert,
   ChevronRight,
 } from 'lucide-react'
@@ -58,14 +60,69 @@ export function ProgressSteps({ status }) {
 
 export function AssignmentControls({ assignment, incidentId, canCancel = false, run, busy }) {
   const [point, pick] = useState(null)
+  const [tracking, setTracking] = useState(false)
+  const [gpsStatus, setGpsStatus] = useState('')
+  const lastSentRef = useRef(0)
   const next = NEXT_STEP[assignment.status]
-  if (!activeAssignment(assignment)) return null
+  const isActive = activeAssignment(assignment)
+
+  useEffect(() => {
+    if (!tracking || !isActive || !navigator.geolocation) return
+    const watchId = navigator.geolocation.watchPosition(
+      async (pos) => {
+        const now = Date.now()
+        if (now - lastSentRef.current < 20000) return
+        lastSentRef.current = now
+        try {
+          await change('position', {
+            id: incidentId,
+            assignment: assignment.id,
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+          })
+          setGpsStatus(
+            `Live GPS shared (±${Math.round(pos.coords.accuracy)} m) at ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`,
+          )
+        } catch (err) {
+          setGpsStatus(err.message || 'Could not update GPS position')
+        }
+      },
+      () => {
+        setGpsStatus('GPS permission denied or signal unavailable.')
+        setTracking(false)
+      },
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 },
+    )
+    return () => navigator.geolocation.clearWatch(watchId)
+  }, [tracking, isActive, incidentId, assignment.id])
+
+  if (!isActive) return null
+
+  function shareCurrentGps() {
+    if (!navigator.geolocation) {
+      setGpsStatus('GPS is not supported on this device.')
+      return
+    }
+    setGpsStatus('Getting live GPS coordinates…')
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const { latitude: lat, longitude: lng, accuracy } = pos.coords
+        run(
+          () => change('position', { id: incidentId, assignment: assignment.id, lat, lng }),
+          `Live GPS position shared (±${Math.round(accuracy)} m)`,
+          () => setGpsStatus(`Last shared ±${Math.round(accuracy)} m`),
+        )
+      },
+      () => setGpsStatus('GPS unavailable. Allow location permission or pin manually below.'),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    )
+  }
 
   return (
     <div className="stack gap-3">
       <ProgressSteps status={assignment.status} />
 
-    {next === 'completed' ? (
+      {next === 'completed' ? (
         <form
           className="stack gap-3 rounded-xl bg-paper p-3"
           onSubmit={(e) => {
@@ -81,11 +138,14 @@ export function AssignmentControls({ assignment, incidentId, canCancel = false, 
                   message,
                 }),
               'Response marked completed',
-              () => form.reset(),
+              () => {
+                setTracking(false)
+                form.reset()
+              },
             )
           }}
         >
-            <label>
+          <label>
             Completion notes
             <textarea
               name="message"
@@ -104,7 +164,7 @@ export function AssignmentControls({ assignment, incidentId, canCancel = false, 
                 className="soft"
                 disabled={busy}
                 onClick={() =>
-                    run(
+                  run(
                     () =>
                       change('progress', {
                         id: incidentId,
@@ -117,10 +177,10 @@ export function AssignmentControls({ assignment, incidentId, canCancel = false, 
               >
                 Cancel dispatch
               </button>
-              )}
+            )}
           </div>
         </form>
-        ) : (
+      ) : (
         <div className="line">
           {next && (
             <button
@@ -165,8 +225,46 @@ export function AssignmentControls({ assignment, incidentId, canCancel = false, 
         </div>
       )}
 
+      <div className="rounded-xl border border-edge bg-slate-50 p-3 stack gap-2">
+        <div className="line">
+          <button
+            type="button"
+            className={tracking ? 'action bg-rose-700 hover:bg-rose-800' : 'soft'}
+            disabled={busy}
+            onClick={() => {
+              if (!tracking) {
+                if (!navigator.geolocation) {
+                  setGpsStatus('GPS is not supported on this device.')
+                  return
+                }
+                lastSentRef.current = 0
+                setGpsStatus('Starting live GPS tracking…')
+              } else {
+                setGpsStatus('Live GPS tracking stopped.')
+              }
+              setTracking((t) => !t)
+            }}
+          >
+            <Radio size={15} />
+            {tracking ? 'Stop live GPS tracking' : 'Start live GPS tracking'}
+          </button>
+          <button type="button" className="soft" disabled={busy} onClick={shareCurrentGps}>
+            <LocateFixed size={15} />
+            Share GPS now
+          </button>
+        </div>
+        {(gpsStatus || assignment.updated) && (
+          <small>
+            {gpsStatus ||
+              (assignment.lat != null
+                ? `Last unit GPS recorded ${when(assignment.updated)}`
+                : 'Share live GPS so Authorities can track your unit on the map.')}
+          </small>
+        )}
+      </div>
+
       <details>
-        <summary className="link">Update team position</summary>
+        <summary className="link">Update team position manually on map</summary>
         <form
           className="mt-3 stack"
           onSubmit={(e) => {
@@ -183,7 +281,7 @@ export function AssignmentControls({ assignment, incidentId, canCancel = false, 
             )
           }}
         >
-            <Picker point={point} onChange={pick} title="Current team position" />
+          <Picker point={point} onChange={pick} title="Current team position" />
           <button className="action justify-self-start" disabled={!point || busy}>
             Save team position
           </button>
