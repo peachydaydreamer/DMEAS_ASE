@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { MapPin, Plus, Check } from 'lucide-react'
+import { MapPin, Plus, Check, ShieldAlert, House } from 'lucide-react'
 import { Badge, Empty, Select, Timeline } from './ui'
 import { Picker } from './Geo'
 import { DEPARTMENTS, change, activeAssignment, distance, readable, values, when } from './api'
@@ -84,7 +84,60 @@ export function Location({ data, run, busy }) {
   )
 }
 
-export function Alerts({ data, run, busy, open }) {
+const SAFETY_ACTIONS = {
+  flood: [
+    'Move immediately to higher ground and avoid low-lying roads or bridges.',
+    'Do not walk or drive through moving floodwater.',
+    'Switch off mains electricity and take your emergency kit if evacuating.',
+  ],
+  fire: [
+    'Evacuate upwind immediately and stay low beneath smoke.',
+    'Do not use elevators or re-enter affected buildings.',
+    'Keep surrounding roads clear for Fire & Rescue vehicles.',
+  ],
+  landslide: [
+    'Move away from steep slopes, cracked earth, and riverbanks immediately.',
+    'Watch for tilting trees, sudden muddy water, or rumbling sounds.',
+    'Relocate to the nearest open shelter until cleared by authorities.',
+  ],
+  tsunami: [
+    'Move inland and to high ground immediately — do not wait to see waves.',
+    'Stay away from beaches, harbours, and river mouths until official all-clear.',
+  ],
+  earthquake: [
+    'Drop, Cover, and Hold On during shaking; move to an open area afterward.',
+    'Stay clear of cracked walls, glass, and downed power lines.',
+  ],
+  storm: [
+    'Stay indoors away from windows and secure loose outdoor objects.',
+    'Avoid coastal areas, tall trees, and downed electricity cables.',
+  ],
+  'road accident': [
+    'Avoid the affected road section and use alternative routes.',
+    'Keep emergency lanes clear for Police and Hospital & Ambulance units.',
+  ],
+  medical: [
+    'Keep the surrounding area clear for ambulance access.',
+    'Follow instructions from on-site emergency medical teams.',
+  ],
+  infrastructure: [
+    'Stay clear of damaged bridges, roads, or fallen utility lines.',
+    'Follow Local Government Authority diversions.',
+  ],
+  default: [
+    'Avoid the affected danger zone and follow official updates.',
+    'Prepare essential documents, water, and medicines in case evacuation is advised.',
+    'If life is in immediate danger, call 119, 1990, 110, or 117.',
+  ],
+}
+
+function safetySteps(alert) {
+  const hay = (alert.category || alert.title || '').toLowerCase()
+  const key = Object.keys(SAFETY_ACTIONS).find((k) => k !== 'default' && hay.includes(k))
+  return SAFETY_ACTIONS[key || 'default']
+}
+
+export function Alerts({ data, run, busy, open, go }) {
   return (
     <div className="stack w-full">
       {data.me.role === 'civilian' && <NotificationOptIn />}
@@ -93,45 +146,101 @@ export function Alerts({ data, run, busy, open }) {
           <Empty>No alerts yet.</Empty>
         </div>
       )}
-      {data.alerts.map((a) => (
-        <article key={a.id} className="panel pad stack break-words">
-          <div className="line">
-            <Badge value={a.active ? 'active' : 'ended'} />
-            <Badge value={a.severity} />
-            <small>{when(a.created)}</small>
-          </div>
-          <h2>{a.title}</h2>
-          <p>{a.body}</p>
-          <p className="quiet">
-            {a.department} · {a.label} · {a.radius} km affected zone · {a.ended ? 'Ended' : 'Expires'}{' '}
-            {when(a.ended || a.expires)}
-          </p>
-          <div className="line">
-            {data.me.role === 'civilian' ? (
-              !a.seen ? (
-                <button
-                  className="soft"
-                  disabled={busy}
-                  onClick={() => run(() => change('read', { id: a.id }), 'Marked as read')}
-                >
-                  <Check size={16} />
-                  Mark as read
-                </button>
-              ) : (
-                <small>Read</small>
-              )
-            ) : (
-              <button className="link" onClick={() => open(a.incident)}>
-                View incident · {a.recipients} recipients
-              </button>
+      {data.alerts.map((a) => {
+        const verified = String(a.body || '').toUpperCase().startsWith('VERIFIED')
+        const steps = safetySteps(a)
+        return (
+          <article
+            key={a.id}
+            className={
+              'panel pad stack break-words ' +
+              (a.active && verified ? 'border-2 border-rose-600' : '')
+            }
+          >
+            <div className="line">
+              <Badge value={a.active ? 'active' : 'ended'} />
+              <Badge value={a.severity} />
+              {verified && (
+                <span className="inline-block px-2 py-0.5 text-xs font-bold uppercase rounded-md bg-rose-100 text-rose-900">
+                  Verified official alert
+                </span>
+              )}
+              <small>{when(a.created)}</small>
+            </div>
+            <h2>{a.title}</h2>
+            <p>{a.body}</p>
+            <p className="quiet">
+              {a.department} · {a.label} · {a.radius} km affected zone ·{' '}
+              {a.ended ? 'Ended' : 'Expires'} {when(a.ended || a.expires)}
+            </p>
+            {a.active && (
+              <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 stack gap-2">
+                <div className="line text-amber-950 font-semibold text-sm">
+                  <ShieldAlert size={16} className="shrink-0 text-rose-700" />
+                  Immediate safety &amp; evacuation actions
+                </div>
+                <ul className="list-disc pl-5 text-sm text-ink space-y-1">
+                  {steps.map((step) => (
+                    <li key={step}>{step}</li>
+                  ))}
+                </ul>
+                <div className="line pt-1">
+                  {go && (
+                    <>
+                      <button
+                        type="button"
+                        className="action text-xs py-2"
+                        onClick={() => go('shelters')}
+                      >
+                        <House size={15} />
+                        Find nearest open shelter →
+                      </button>
+                      <button
+                        type="button"
+                        className="soft text-xs py-2"
+                        onClick={() => go('map')}
+                      >
+                        <MapPin size={15} />
+                        View danger zone on map →
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
             )}
-          </div>
-          <details>
-            <summary className="link mb-3">Public timeline</summary>
-            <Timeline data={data} id={a.incident} />
-          </details>
-        </article>
-      ))}
+            <small>
+              Channels:{' '}
+              {verified
+                ? 'In-app warning · Push notification · SMS · Email queued'
+                : 'In-app warning · Real-time push notification'}
+            </small>
+            <div className="line">
+              {data.me.role === 'civilian' ? (
+                !a.seen ? (
+                  <button
+                    className="soft"
+                    disabled={busy}
+                    onClick={() => run(() => change('read', { id: a.id }), 'Marked as read')}
+                  >
+                    <Check size={16} />
+                    Mark as read
+                  </button>
+                ) : (
+                  <small>Read</small>
+                )
+              ) : (
+                <button className="link" onClick={() => open(a.incident)}>
+                  View incident · {a.recipients} recipients
+                </button>
+              )}
+            </div>
+            <details>
+              <summary className="link mb-3">Public timeline</summary>
+              <Timeline data={data} id={a.incident} />
+            </details>
+          </article>
+        )
+      })}
     </div>
   )
 }
