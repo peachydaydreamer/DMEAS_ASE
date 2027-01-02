@@ -129,7 +129,7 @@ export function Welcome({ children, onBack, activeRoleHint = 'civilian' }) {
   return (
     <main className="grid min-h-dvh lg:grid-cols-[1.02fr_1fr] bg-[#f6f4ee] text-[#072826]">
       {/* Left Interactive Deep Forest Emerald Showcase */}
-      <section className="relative isolate overflow-hidden bg-gradient-to-br from-[#052e2b] via-[#063b37] to-[#0b564f] text-white p-6 sm:p-10 lg:p-12 xl:p-16 flex flex-col justify-between gap-10">
+      <section className="relative isolate overflow-hidden bg-gradient-to-br from-[#052e2b] via-[#063b37] to-[#0b564f] text-white p-6 sm:p-10 lg:p-12 xl:p-16 pb-16 lg:pb-24 flex flex-col justify-between gap-10">
         {/* Atmospheric Emerald Aurora & Topographic Contour Mesh */}
         <div className="pointer-events-none absolute inset-0 -z-10" aria-hidden="true">
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_15%_15%,rgba(45,212,191,0.22),transparent_55%),radial-gradient(ellipse_at_90%_85%,rgba(251,191,36,0.12),transparent_48%)]" />
@@ -278,7 +278,7 @@ export function Welcome({ children, onBack, activeRoleHint = 'civilian' }) {
       </section>
 
       {/* Right Warm Ivory Interactive Auth Surface */}
-      <section className="relative flex flex-col justify-center items-center p-5 sm:p-8 md:p-12 pb-24 lg:pb-12">
+      <section className="relative flex flex-col justify-center items-center p-5 sm:p-8 md:p-12 pb-24 lg:pb-20">
         <div
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_80%_10%,rgba(13,148,136,0.09),transparent_55%),radial-gradient(ellipse_at_15%_90%,rgba(217,119,6,0.07),transparent_50%)]"
           aria-hidden="true"

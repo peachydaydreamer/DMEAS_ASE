@@ -595,7 +595,7 @@ function Shell({ userId }) {
         <p className="mt-5 text-xs text-slate-500 lg:hidden">
           Reporting here does not call emergency services. In danger? Call 119.
         </p>
-        <footer className="mt-10 pt-5 pb-6 border-t border-edge flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+        <footer className="mt-10 pt-5 pb-24 border-t border-edge flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
           <span>
               © {new Date().getFullYear()} DMEAS · Disaster Management &amp; Emergency Alerts System
           </span>

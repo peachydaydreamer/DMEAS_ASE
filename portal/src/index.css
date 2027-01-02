@@ -13,10 +13,6 @@
     font-family: var(--font-sans);
     scroll-behavior: smooth;
   }
-  body {
-    @apply m-0 bg-paper text-ink text-sm antialiased;
-    padding-bottom: 5.5rem;
-  }
   h1 {
     @apply text-2xl sm:text-3xl font-bold tracking-tight;
   }
