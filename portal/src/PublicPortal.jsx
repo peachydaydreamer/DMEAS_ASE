@@ -1453,31 +1453,162 @@ export function PublicPortal({ onAuth }) {
         </main>
       )}
 
-      {/* Clean Civic Footer */}
-      <footer className="border-t border-[#063b37]/10 bg-[#efece4]/70 py-8 px-4 sm:px-8">
-        <div className="mx-auto max-w-7xl flex flex-wrap items-center justify-between gap-4 text-xs text-slate-600">
-          <div className="flex items-center gap-2 font-semibold text-[#072826]">
-            <RadioTower size={15} className="text-[#063b37]" />
-            DMEAS · Disaster Management &amp; Emergency Alerts System (Sri Lanka)
+            {/* Deep Forest Emerald Civic Footer */}
+      <footer className="bg-[#052e2b] text-teal-50/90 border-t border-teal-300/15 pt-14 pb-24 sm:pb-20 px-4 sm:px-8">
+        <div className="mx-auto max-w-7xl stack gap-10">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-8">
+            {/* Brand & Mission */}
+            <div className="stack gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="grid size-9 place-items-center rounded-full bg-teal-400/15 border border-teal-300/25 text-teal-200 shrink-0">
+                  <RadioTower size={17} />
+                </span>
+                <div>
+                  <div className="flex items-center gap-1.5 font-extrabold text-base tracking-tight text-white">
+                    DMEAS
+                    <span className="rounded-md bg-teal-400/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-teal-200">
+                      LK
+                    </span>
+                  </div>
+                  <div className="text-[11px] text-teal-200/75">Sri Lanka Alert Network</div>
+                </div>
+              </div>
+              <p className="text-xs text-teal-100/75 leading-relaxed">
+                Disaster Management &amp; Emergency Alerts System — real-time verified warnings,
+                islandwide hazard &amp; shelter mapping, and coordinated 5-department response
+                across Sri Lanka.
+              </p>
+              <span className="inline-flex items-center gap-2 self-start rounded-full bg-white/8 border border-white/12 px-3 py-1 text-[11px] font-semibold text-teal-200">
+                <span className="size-1.5 rounded-full bg-emerald-400" />
+                25 Districts · 5 Department Portals
+              </span>
+            </div>
+
+            {/* Quick Portal Links */}
+            <div className="stack gap-3">
+              <h3 className="text-xs font-extrabold uppercase tracking-[0.15em] text-teal-200">
+                Portal Navigation
+              </h3>
+              <ul className="space-y-2 text-xs text-teal-100/80">
+                <li>
+                  <button
+                    type="button"
+                    className="hover:text-white transition-colors"
+                    onClick={() => switchTab('home')}
+                  >
+                    Home Overview
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    className="hover:text-white transition-colors"
+                    onClick={() => switchTab('alerts')}
+                  >
+                    Live Public Alerts
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    className="hover:text-white transition-colors"
+                    onClick={() => switchTab('map')}
+                  >
+                    Disaster &amp; Shelter Map
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    className="hover:text-white transition-colors"
+                    onClick={() => switchTab('safety')}
+                  >
+                    Disaster Safety Guide &amp; Go-Bag
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    className="text-rose-300 hover:text-rose-200 font-semibold transition-colors"
+                    onClick={openEmergencyModal}
+                  >
+                    Report an Emergency (SOS)
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    className="hover:text-white transition-colors"
+                    onClick={() => onAuth('signin')}
+                  >
+                    Staff &amp; Civilian Login
+                  </button>
+                </li>
+              </ul>
+            </div>
+
+            {/* 24/7 Emergency Hotlines */}
+            <div className="stack gap-3">
+              <h3 className="text-xs font-extrabold uppercase tracking-[0.15em] text-teal-200">
+                24/7 Sri Lanka Hotlines
+              </h3>
+              <div className="grid gap-2">
+                {HOTLINES.map((h) => (
+                  <a
+                    key={h.number}
+                    href={'tel:' + h.number}
+                    className="flex items-center justify-between rounded-xl bg-white/6 hover:bg-white/12 border border-white/10 px-3 py-2 text-xs transition-colors"
+                  >
+                    <span className="flex items-center gap-2 text-teal-50/90">
+                      <Phone size={12} className="text-teal-300" />
+                      {h.label}
+                    </span>
+                    <span className="font-mono font-bold text-white">{h.number}</span>
+                  </a>
+                ))}
+              </div>
+            </div>
+
+            {/* Development Team */}
+            <div className="stack gap-3">
+              <h3 className="text-xs font-extrabold uppercase tracking-[0.15em] text-teal-200">
+                Developed By
+              </h3>
+              <div className="grid gap-2.5">
+                {[
+                  ['HM', 'Haleema Mariyam'],
+                  ['RF', 'Romina Fernando'],
+                  ['TM', 'Tishan Maleesha'],
+                ].map(([initials, name]) => (
+                  <div
+                    key={name}
+                    className="flex items-center gap-3 rounded-xl bg-white/6 border border-white/10 px-3 py-2.5"
+                  >
+                    <span className="grid size-8 place-items-center rounded-full bg-teal-400/20 border border-teal-300/30 font-mono text-[11px] font-bold text-teal-200 shrink-0">
+                      {initials}
+                    </span>
+                    <div className="leading-tight">
+                      <div className="text-xs font-bold text-white">{name}</div>
+                      <div className="text-[11px] text-teal-200/70">DMEAS Developer</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-4">
-            <button type="button" className="hover:text-[#063b37]" onClick={() => switchTab('map')}>
-              Disaster Map
-            </button>
-            <button
-              type="button"
-              className="hover:text-[#063b37]"
-              onClick={() => switchTab('safety')}
-            >
-              Safety Guide
-            </button>
-            <button
-              type="button"
-              className="hover:text-[#063b37]"
-              onClick={() => onAuth('signin')}
-            >
-              Staff &amp; Civilian Login
-            </button>
+
+          {/* Bottom Bar */}
+          <div className="border-t border-white/10 pt-6 flex flex-wrap items-center justify-between gap-3 text-xs text-teal-100/70">
+            <div>
+              © {new Date().getFullYear()} DMEAS Sri Lanka · Disaster Management &amp; Emergency
+              Alerts System
+            </div>
+            <div>
+              Built by{' '}
+              <span className="font-semibold text-white">
+                Haleema Mariyam, Romina Fernando &amp; Tishan Maleesha
+              </span>
+            </div>
           </div>
         </div>
       </footer>
